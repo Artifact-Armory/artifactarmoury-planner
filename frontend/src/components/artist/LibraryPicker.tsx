@@ -1,7 +1,7 @@
 import React from 'react'
 import { Link } from 'react-router-dom'
-import { FolderOpen, Loader2, X } from 'lucide-react'
-import { filesApi, LibraryFile, makeLibraryFile } from '../../api/endpoints/files'
+import { Box, FolderOpen, Loader2, X } from 'lucide-react'
+import { filesApi, LibraryFile, LibraryModel, makeLibraryFile, pickLibraryModels, PickedLibraryModel } from '../../api/endpoints/files'
 
 const mb = (bytes: number) => `${(bytes / 1_048_576).toFixed(1)} MB`
 
@@ -9,18 +9,26 @@ const mb = (bytes: number) => `${(bytes / 1_048_576).toFixed(1)} MB`
  * "Pick from my files" button + dialog. Calls onPick with File objects that
  * stand for library files (see makeLibraryFile); the listing form handles them
  * like files chosen from the computer.
+ *
+ * With onPickModels, the dialog opens on the artist's model cards instead:
+ * picking a model hands over its name, parts, preview file and picture.
  */
 export default function LibraryPicker({
   onPick,
+  onPickModels,
   disabled,
   multiple = true,
   label = 'Pick from my files…',
 }: {
   onPick: (files: File[]) => void
+  onPickModels?: (models: PickedLibraryModel[]) => void
   disabled?: boolean
   multiple?: boolean
   label?: string
 }) {
+  const [mode, setMode] = React.useState<'models' | 'files'>(onPickModels ? 'models' : 'files')
+  const [models, setModels] = React.useState<LibraryModel[]>([])
+  const [adding, setAdding] = React.useState(false)
   const [open, setOpen] = React.useState(false)
   const [files, setFiles] = React.useState<LibraryFile[] | null>(null)
   const [error, setError] = React.useState<string | null>(null)
@@ -34,7 +42,11 @@ export default function LibraryPicker({
     setError(null)
     filesApi
       .list()
-      .then((r) => setFiles(r.files))
+      .then((r) => {
+        setFiles(r.files)
+        const withFiles = new Set(r.files.map((f) => f.modelId))
+        setModels(r.models.filter((m) => withFiles.has(m.id)))
+      })
       .catch((err) => setError(err?.response?.data?.message || 'Could not load your files'))
   }, [open])
 
@@ -50,6 +62,41 @@ export default function LibraryPicker({
         (!q || f.fileName.toLowerCase().includes(q) || (f.folder ?? '').toLowerCase().includes(q)),
     )
   }, [files, query, folder])
+
+  const shownModels = React.useMemo(() => {
+    const q = query.trim().toLowerCase()
+    return models.filter(
+      (m) =>
+        (!folder || (m.section ?? '') === folder) &&
+        (!q || m.name.toLowerCase().includes(q) || (m.section ?? '').toLowerCase().includes(q)),
+    )
+  }, [models, query, folder])
+  const sectionNames = React.useMemo(
+    () => Array.from(new Set(models.map((m) => m.section ?? ''))).sort(),
+    [models],
+  )
+  const partCount = React.useMemo(() => {
+    const map = new Map<string, number>()
+    for (const f of files ?? []) if (f.modelId) map.set(f.modelId, (map.get(f.modelId) ?? 0) + 1)
+    return map
+  }, [files])
+
+  async function addModels() {
+    if (!onPickModels) return
+    setAdding(true)
+    setError(null)
+    try {
+      const chosen = shownModels.filter((m) => selected.includes(m.id))
+      const ordered = selected.map((id) => chosen.find((m) => m.id === id)).filter(Boolean) as LibraryModel[]
+      const picked = await pickLibraryModels(ordered, files ?? [])
+      if (picked.length) onPickModels(picked)
+      setOpen(false)
+    } catch (err: any) {
+      setError(err?.response?.data?.message || 'Could not load those models')
+    } finally {
+      setAdding(false)
+    }
+  }
 
   function toggle(id: string) {
     setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : multiple ? [...s, id] : [id]))
@@ -89,6 +136,95 @@ export default function LibraryPicker({
               </button>
             </div>
 
+            {onPickModels && (
+              <div className="flex gap-1 border-b px-4 pt-3">
+                {(['models', 'files'] as const).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => { setMode(m); setSelected([]); setFolder('') }}
+                    className={`rounded-t-sm px-3 py-1.5 text-sm ${mode === m ? 'border border-b-0 bg-background font-medium' : 'text-muted-foreground'}`}
+                  >
+                    {m === 'models' ? 'Models' : 'Single files'}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {mode === 'models' ? (
+              <>
+                <div className="flex flex-col gap-2 border-b p-4 sm:flex-row">
+                  <input
+                    className="flex-1 rounded-sm border px-3 py-2 text-sm"
+                    placeholder="Search model names"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                  />
+                  {sectionNames.length > 1 && (
+                    <select className="rounded-sm border px-3 py-2 text-sm" value={folder} onChange={(e) => setFolder(e.target.value)}>
+                      <option value="">All uploads</option>
+                      {sectionNames.map((s) => <option key={s} value={s}>{s || 'Single uploads'}</option>)}
+                    </select>
+                  )}
+                </div>
+                <div className="flex-1 overflow-y-auto p-3">
+                  {error && <p className="p-2 text-sm text-destructive">{error}</p>}
+                  {!files && !error && (
+                    <p className="flex items-center gap-2 p-2 text-sm text-muted-foreground">
+                      <Loader2 className="h-4 w-4 animate-spin" /> Loading…
+                    </p>
+                  )}
+                  {files && shownModels.length === 0 && (
+                    <p className="p-2 text-sm text-muted-foreground">
+                      {models.length ? 'No models match.' : <>Your library is empty. Upload files on{' '}
+                        <Link to="/artist/files" className="text-primary underline" target="_blank">My files</Link> first.</>}
+                    </p>
+                  )}
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                    {shownModels.map((m) => (
+                      <label
+                        key={m.id}
+                        className={`cursor-pointer overflow-hidden rounded-sm border text-sm ${selected.includes(m.id) ? 'border-primary ring-2 ring-primary/40' : ''}`}
+                      >
+                        <div className="relative aspect-square bg-muted">
+                          {m.thumbnailUrl
+                            ? <img src={m.thumbnailUrl} alt="" className="h-full w-full object-cover" loading="lazy" />
+                            : <div className="flex h-full items-center justify-center text-muted-foreground"><Box className="h-7 w-7" /></div>}
+                          <input
+                            type={multiple ? 'checkbox' : 'radio'}
+                            className="absolute left-2 top-2"
+                            checked={selected.includes(m.id)}
+                            onChange={() => toggle(m.id)}
+                          />
+                        </div>
+                        <div className="p-2">
+                          <p className="truncate font-medium" title={m.name}>{m.name}</p>
+                          <p className="text-xs text-muted-foreground">
+                            {partCount.get(m.id) ?? 0} file{partCount.get(m.id) === 1 ? '' : 's'}
+                            {m.previewFileId ? ' · has preview' : ''}
+                          </p>
+                        </div>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+                <div className="flex items-center justify-end gap-2 border-t p-4">
+                  <button type="button" className="rounded-sm border px-4 py-2 text-sm" onClick={() => setOpen(false)}>
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    disabled={selected.length === 0 || adding}
+                    onClick={addModels}
+                    className="inline-flex items-center gap-2 rounded-sm bg-primary px-4 py-2 text-sm text-primary-foreground disabled:opacity-50"
+                  >
+                    {adding && <Loader2 className="h-4 w-4 animate-spin" />}
+                    Add {selected.length || ''} model{selected.length === 1 ? '' : 's'}
+                  </button>
+                </div>
+              </>
+            ) : (
+            <>
             <div className="flex flex-col gap-2 border-b p-4 sm:flex-row">
               <input
                 className="flex-1 rounded-sm border px-3 py-2 text-sm"
@@ -174,6 +310,8 @@ export default function LibraryPicker({
                 Add {selected.length || ''} file{selected.length === 1 ? '' : 's'}
               </button>
             </div>
+            </>
+            )}
           </div>
         </div>
       )}

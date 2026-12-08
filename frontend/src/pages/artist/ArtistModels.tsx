@@ -267,6 +267,9 @@ const ArtistModels: React.FC = () => {
           <Link to="/artist/models/bulk-edit" className="px-4 py-2 rounded-sm border whitespace-nowrap text-center">
             Bulk edit (CSV)
           </Link>
+          <Link to="/artist/files" className="px-4 py-2 rounded-sm border whitespace-nowrap text-center">
+            Upload a ZIP
+          </Link>
           <Link to="/artist/models/new" className="px-4 py-2 rounded-sm bg-primary text-primary-foreground whitespace-nowrap text-center">
             + New model
           </Link>

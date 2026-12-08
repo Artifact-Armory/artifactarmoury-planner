@@ -4,6 +4,10 @@ import { Plus, ShieldCheck, Upload } from 'lucide-react'
 import { useAuthStore } from '../../store/authStore'
 import { uploadsApi } from '../../api/endpoints/uploads'
 import LibraryPicker from '../../components/artist/LibraryPicker'
+import { tagNameMap, classOf } from '../../components/artist/LibraryTagsDialog'
+import { filesApi, pickLibraryModels, PickedLibraryModel } from '../../api/endpoints/files'
+import toast from 'react-hot-toast'
+import { expandZips, hasZip, zipSummary } from '../../utils/zipUnpack'
 import { modelsApi } from '../../api/endpoints/models'
 import { payoutsApi } from '../../api/endpoints/payouts'
 import TermPicker from '../../components/taxonomy/TermPicker'
@@ -236,6 +240,101 @@ const CreateModel: React.FC = () => {
     setComponents((list) => list.map((c, idx) => (idx === i ? { ...c, ...patch } : c)))
   const addFiles = (i: number, files: File[]) =>
     setComponents((list) => list.map((c, idx) => (idx === i ? { ...c, files: [...c.files, ...files] } : c)))
+  // ZIPs are opened in the browser and the model files inside are added as parts.
+  const [unzipping, setUnzipping] = React.useState<{ ci: number; msg: string } | null>(null)
+  async function addChosenFiles(i: number, picked: File[]) {
+    if (!hasZip(picked)) { addFiles(i, picked); return }
+    setUnzipping({ ci: i, msg: 'Opening ZIP…' })
+    try {
+      const r = await expandZips(picked, (msg) => setUnzipping({ ci: i, msg }))
+      if (r.files.length) addFiles(i, r.files)
+      const note = zipSummary(r)
+      if (note) (r.errors.length ? toast.error : toast.success)(note, { duration: 8000 })
+    } finally {
+      setUnzipping(null)
+    }
+  }
+  // Models picked from My files bring their name, parts, preview file and picture.
+  // The first fills model `ci`; any others become new models right after it.
+  function applyLibraryModels(ci: number, picked: PickedLibraryModel[], replaceAll = false) {
+    if (!picked.length) return
+    setComponents((list) => {
+      const base = replaceAll ? [newComponent()] : list.slice()
+      const at = replaceAll ? 0 : ci
+      const fresh: Component[] = []
+      picked.forEach((p, k) => {
+        if (k === 0) {
+          const c = base[at]
+          base[at] = {
+            ...c,
+            name: c.name.trim() ? c.name : p.name,
+            files: [...c.files, ...p.files],
+            previewFile: c.previewFile ?? p.previewFile,
+            thumbnailFile: c.thumbnailFile ?? p.thumbnailFile,
+          }
+        } else {
+          fresh.push({ ...newComponent(), name: p.name, files: p.files, previewFile: p.previewFile, thumbnailFile: p.thumbnailFile })
+        }
+      })
+      base.splice(at + 1, 0, ...fresh)
+      if (base.length > MAX_COMPONENTS) toast.error(`A listing can hold up to ${MAX_COMPONENTS} models, so only the first ${MAX_COMPONENTS} were added.`)
+      return base.slice(0, MAX_COMPONENTS)
+    })
+    // The listing's own name and main thumbnail, when they're still empty.
+    if (picked.length === 1) setName((n) => (n.trim() ? n : picked[0].name))
+    const firstThumb = picked.find((p) => p.thumbnailFile)?.thumbnailFile ?? null
+    if (firstThumb) setThumbFile((t) => t ?? firstThumb)
+  }
+
+  // Tags set on My files go into the form. Only one model class can apply (the
+  // first one found; Terrain when none was set). Tags that no longer exist, that
+  // don't fit the class, or that go over a facet's limit are left out, so the
+  // listing never fails on them.
+  function applyLibraryTags(tokens: string[], tree: TaxFacet[]) {
+    if (!tokens.length || !tree.length) return
+    const known = tagNameMap(tree)
+    const facetBySlug = new Map(tree.map((f) => [f.slug, f]))
+    setTerms((prev) => {
+      const libClass = tokens.find((t) => t.startsWith(`${MODEL_CLASS_SLUG}:`) && known.has(t))
+      const base = libClass ? prev.filter((t) => !t.startsWith(`${MODEL_CLASS_SLUG}:`)).concat(libClass) : prev
+      const cls = classOf(base)
+      const out = [...base]
+      for (const t of tokens) {
+        if (out.includes(t) || !known.has(t)) continue
+        const facet = facetBySlug.get(t.slice(0, t.indexOf(':')))
+        if (!facet || facet.slug === MODEL_CLASS_SLUG || !facetAppliesTo(facet, cls)) continue
+        const inFacet = out.filter((x) => x.startsWith(`${facet.slug}:`)).length
+        if (facet.maxTerms != null && inFacet >= facet.maxTerms) continue
+        out.push(t)
+      }
+      return out
+    })
+  }
+
+  // "Create new listing" on My files opens this page with ?library=<model ids>.
+  const libraryParam = searchParams.get('library')
+  const [libraryLoading, setLibraryLoading] = React.useState(false)
+  React.useEffect(() => {
+    if (!libraryParam) return
+    const ids = libraryParam.split(',').filter(Boolean).slice(0, MAX_COMPONENTS)
+    if (!ids.length) return
+    let cancelled = false
+    setLibraryLoading(true)
+    filesApi.list()
+      .then(async (lib) => {
+        const chosen = ids.map((id) => lib.models.find((m) => m.id === id)).filter(Boolean) as typeof lib.models
+        const picked = await pickLibraryModels(chosen, lib.files)
+        if (cancelled) return
+        applyLibraryModels(0, picked.filter((p) => p.files.length), true)
+        const tree = await taxonomyApi.getTree().catch(() => [] as TaxFacet[])
+        if (!cancelled) applyLibraryTags(chosen.flatMap((m) => m.tags ?? []), tree)
+      })
+      .catch(() => { if (!cancelled) setError('Could not load your models from My files. Pick them below instead.') })
+      .finally(() => { if (!cancelled) setLibraryLoading(false) })
+    return () => { cancelled = true }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [libraryParam])
+
   const removeFile = (i: number, fileIndex: number) =>
     setComponents((list) =>
       list.map((c, idx) => (idx === i ? { ...c, files: c.files.filter((_, f) => f !== fileIndex) } : c)))
@@ -269,10 +368,14 @@ const CreateModel: React.FC = () => {
     return map
   }, [components])
   React.useEffect(() => () => { componentThumbPreviews.forEach((u) => URL.revokeObjectURL(u)) }, [componentThumbPreviews])
+  const thumbPreview = React.useMemo(() => (thumbFile ? URL.createObjectURL(thumbFile) : null), [thumbFile])
+  React.useEffect(() => () => { if (thumbPreview) URL.revokeObjectURL(thumbPreview) }, [thumbPreview])
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     setError(null)
+    if (unzipping) { setError('Wait for the ZIP to finish opening'); return }
+    if (libraryLoading) { setError('Wait for your models to finish loading from My files'); return }
 
     const primaryFile = components[0]?.files[0] ?? null
     const allFiles = components.flatMap((c) => c.files)
@@ -717,8 +820,14 @@ const CreateModel: React.FC = () => {
             (separate floors, a roof), add them all under the same model. Selling a group as one
             product — a “Small Village”? Hit <strong>Add another model</strong> for each building
             and name it (“Village Tower”). It stays one listing at one price: buyers download
-            everything as a ZIP and can place each piece separately in the planner.
+            everything as a ZIP and can place each piece separately in the planner. Got the parts in a
+            ZIP? Choose the ZIP and the model files inside are added for you.
           </p>
+          {libraryLoading && (
+            <p className="mb-3 rounded-sm border border-primary/30 bg-primary/5 px-3 py-2 text-sm">
+              Loading your models from My files…
+            </p>
+          )}
 
           <div className="space-y-3">
             {components.map((comp, ci) => (
@@ -777,23 +886,28 @@ const CreateModel: React.FC = () => {
                   </ul>
                 )}
 
-                <label className={`mt-2 flex cursor-pointer items-center justify-center gap-2 rounded-sm border border-border px-4 py-3 text-sm font-medium text-foreground hover:bg-accent ${busy ? 'pointer-events-none opacity-50' : ''}`}>
+                <label className={`mt-2 flex cursor-pointer items-center justify-center gap-2 rounded-sm border border-border px-4 py-3 text-sm font-medium text-foreground hover:bg-accent ${busy || unzipping ? 'pointer-events-none opacity-50' : ''}`}>
                   <Upload size={16} />
-                  {comp.files.length ? 'Add another part file…' : 'Choose file(s)…'}
+                  {unzipping?.ci === ci ? unzipping.msg : comp.files.length ? 'Add another part file or ZIP…' : 'Choose file(s) or a ZIP…'}
                   <input
                     type="file"
-                    accept=".stl,.obj,.3mf"
+                    accept=".stl,.obj,.3mf,.zip"
                     multiple
                     className="hidden"
-                    disabled={busy}
+                    disabled={busy || !!unzipping}
                     onChange={(e) => {
                       const files = Array.from(e.target.files ?? [])
-                      if (files.length) addFiles(ci, files)
                       e.target.value = '' // allow re-selecting the same file
+                      if (files.length) void addChosenFiles(ci, files)
                     }}
                   />
                 </label>
-                <LibraryPicker disabled={busy} onPick={(files) => addFiles(ci, files)} />
+                <LibraryPicker
+                  disabled={busy}
+                  onPick={(files) => addFiles(ci, files)}
+                  onPickModels={(picked) => applyLibraryModels(ci, picked)}
+                  label="Pick from my files (models or single files)…"
+                />
 
                 {comp.files.length > 1 && (
                   <p className="mt-1 text-xs text-muted-foreground">
@@ -933,7 +1047,12 @@ const CreateModel: React.FC = () => {
             Choose image…
             <input type="file" accept="image/*" className="hidden" onChange={(e) => setThumbFile(e.target.files?.[0] ?? null)} disabled={busy} />
           </label>
-          {thumbFile && <p className="text-sm text-muted-foreground mt-1">{thumbFile.name}</p>}
+          {thumbFile && (
+            <div className="mt-2 flex items-center gap-3">
+              {thumbPreview && <img src={thumbPreview} alt="" className="h-16 w-16 rounded-sm border object-cover" />}
+              <p className="text-sm text-muted-foreground">{thumbFile.name}</p>
+            </div>
+          )}
         </div>
 
         <div>

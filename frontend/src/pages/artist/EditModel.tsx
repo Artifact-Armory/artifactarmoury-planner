@@ -3,6 +3,8 @@ import { useNavigate, useParams, Link } from 'react-router-dom'
 import { modelsApi } from '../../api/endpoints/models'
 import { uploadsApi } from '../../api/endpoints/uploads'
 import LibraryPicker from '../../components/artist/LibraryPicker'
+import toast from 'react-hot-toast'
+import { expandZips, hasZip, zipSummary } from '../../utils/zipUnpack'
 import { TerrainModel } from '../../api/types'
 import TermPicker from '../../components/taxonomy/TermPicker'
 import { withPrinterTypeTerm, withLicenceTerm, PRINT_PROCESS_PATH, LICENCE_FACET } from '../../utils/derivedTerms'
@@ -32,6 +34,21 @@ const CATEGORIES = [
 const MAX_GALLERY_IMAGES = 40
 // Must match backend MAX_DOCUMENT_BYTES (routes/models.ts).
 const MAX_DOCUMENT_MB = 25
+
+/** Open any ZIPs among the chosen files (in the browser) and pass on the model files inside. */
+async function withZipsOpened(picked: File[], set: (files: File[]) => void) {
+  if (!hasZip(picked)) { set(picked); return }
+  const id = toast.loading('Opening ZIP…')
+  try {
+    const r = await expandZips(picked, (msg) => toast.loading(msg, { id }))
+    set(r.files)
+    const note = zipSummary(r)
+    toast.dismiss(id)
+    if (note) (r.errors.length ? toast.error : toast.success)(note, { duration: 8000 })
+  } catch (err) {
+    toast.error((err as Error)?.message || 'Could not open that ZIP', { id })
+  }
+}
 
 function errMessage(err: unknown, fallback: string): string {
   const anyErr = err as any
@@ -1236,8 +1253,8 @@ const EditModel: React.FC = () => {
                           <label className={`flex cursor-pointer items-center justify-center gap-2 rounded-sm border border-border px-4 py-2.5 text-sm font-medium text-foreground hover:bg-accent ${updBusy ? 'pointer-events-none opacity-50' : ''}`}>
                             <Upload size={15} />
                             {updFiles.length > 0 ? `${updFiles.length} file${updFiles.length === 1 ? '' : 's'} selected` : 'Choose file(s)…'}
-                            <input type="file" accept=".stl,.obj,.3mf" multiple className="hidden" disabled={updBusy}
-                              onChange={(e) => setUpdFiles(Array.from(e.target.files ?? []))} />
+                            <input type="file" accept=".stl,.obj,.3mf,.zip" multiple className="hidden" disabled={updBusy}
+                              onChange={(e) => { const f = Array.from(e.target.files ?? []); e.target.value = ''; void withZipsOpened(f, setUpdFiles) }} />
                           </label>
                           <LibraryPicker disabled={updBusy} onPick={setUpdFiles} />
                         </div>
@@ -1332,11 +1349,11 @@ const EditModel: React.FC = () => {
                     {newComponentFiles.length > 0 ? `${newComponentFiles.length} file${newComponentFiles.length === 1 ? '' : 's'} selected` : 'Choose file(s)…'}
                     <input
                       type="file"
-                      accept=".stl,.obj,.3mf"
+                      accept=".stl,.obj,.3mf,.zip"
                       multiple
                       className="hidden"
                       disabled={addingComponent}
-                      onChange={(e) => setNewComponentFiles(Array.from(e.target.files ?? []))}
+                      onChange={(e) => { const f = Array.from(e.target.files ?? []); e.target.value = ''; void withZipsOpened(f, setNewComponentFiles) }}
                     />
                   </label>
                   <LibraryPicker disabled={addingComponent} onPick={setNewComponentFiles} />
