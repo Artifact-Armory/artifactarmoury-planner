@@ -4,6 +4,7 @@
 import { Router } from 'express';
 import { db } from '../db';
 import logger from '../utils/logger';
+import { isNonHumanRequest } from '../utils/botDetect';
 import {
   authenticate,
   requireArtist,
@@ -1291,7 +1292,8 @@ router.get('/:id',
     }
 
     // Increment view count (async, don't wait) + log the view event for analytics.
-    if (model.status === 'published') {
+    // Crawlers, link-preview fetchers and our own page function aren't visitors.
+    if (model.status === 'published' && !isNonHumanRequest(req)) {
       db.query('UPDATE models SET view_count = view_count + 1 WHERE id = $1', [id])
         .catch(err => logger.error('Failed to increment view count', { error: err }));
       const sessionId = req.get('x-session-id');

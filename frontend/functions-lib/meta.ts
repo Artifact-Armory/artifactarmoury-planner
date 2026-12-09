@@ -37,7 +37,9 @@ export async function apiJson(env: any, path: string, timeoutMs = 2500): Promise
   try {
     const res = await fetch(`${apiBase(env)}${path}`, {
       signal: ctrl.signal,
-      headers: { Accept: 'application/json' },
+      // X-AA-Page-Render tells the API this is the page function building
+      // link-preview tags, not a visitor, so it isn't counted as a model view.
+      headers: { Accept: 'application/json', 'X-AA-Page-Render': '1' },
       cf: { cacheTtl: 300, cacheEverything: true },
     } as any)
     if (!res.ok) return null
