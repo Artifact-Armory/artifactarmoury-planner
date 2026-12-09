@@ -327,7 +327,7 @@ export default function ArtistFiles() {
         <button
           onClick={createListing}
           disabled={busy}
-          className="inline-flex shrink-0 items-center justify-center gap-2 rounded-sm bg-primary px-6 py-3 text-base font-semibold text-primary-foreground shadow disabled:opacity-60"
+          className="inline-flex shrink-0 items-center justify-center gap-2 rounded-sm bg-primary px-6 py-3 text-base font-semibold text-primary-foreground shadow hover:shadow-md disabled:opacity-60 transition-all duration-150 active:translate-y-px focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none hover:bg-primary/80"
         >
           <Plus className="h-5 w-5" />
           Create new listing{selected.length ? ` (${selected.length} model${selected.length === 1 ? '' : 's'})` : ''}
@@ -359,14 +359,14 @@ export default function ArtistFiles() {
         <button
           onClick={() => fileInput.current?.click()}
           disabled={busy}
-          className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-sm border disabled:opacity-60"
+          className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-sm border disabled:opacity-60 transition-all duration-150 active:translate-y-px focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none hover:bg-muted"
         >
           <Upload className="h-4 w-4" /> Upload a ZIP or files
         </button>
         <button
           onClick={() => folderInput.current?.click()}
           disabled={busy}
-          className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-sm border disabled:opacity-60"
+          className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-sm border disabled:opacity-60 transition-all duration-150 active:translate-y-px focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none hover:bg-muted"
         >
           <FolderUp className="h-4 w-4" /> Upload a folder
         </button>
@@ -383,7 +383,7 @@ export default function ArtistFiles() {
           ? defaultTags.map((t) => <span key={t} className="rounded-full bg-muted px-2 py-0.5 text-xs">{tagLabel(t)}</span>)
           : <span className="text-muted-foreground">none</span>}
         <button
-          className="inline-flex items-center gap-1 text-primary"
+          className="inline-flex items-center gap-1 text-primary transition-colors hover:underline underline-offset-4 focus-visible:outline-none focus-visible:underline"
           disabled={busy}
           onClick={() => { setTagExisting(false); setTagDialog('defaults') }}
         >
@@ -411,7 +411,7 @@ export default function ArtistFiles() {
           </ul>
           <div className="mt-3 flex gap-2">
             <button
-              className="rounded-sm bg-primary px-4 py-2 text-primary-foreground"
+              className="rounded-sm bg-primary px-4 py-2 text-primary-foreground transition-all duration-150 active:translate-y-px focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none hover:bg-primary/80"
               onClick={() => {
                 const asOne = new Set(Object.entries(flatChoice).filter(([, v]) => v).map(([k]) => k))
                 flatAsk.resolve(asOne)
@@ -420,7 +420,7 @@ export default function ArtistFiles() {
             >
               Continue upload
             </button>
-            <button className="rounded-sm border px-4 py-2" onClick={() => { flatAsk.resolve(null); setFlatAsk(null) }}>
+            <button className="rounded-sm border px-4 py-2 transition-all duration-150 active:translate-y-px focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none hover:bg-muted" onClick={() => { flatAsk.resolve(null); setFlatAsk(null) }}>
               Cancel
             </button>
           </div>
@@ -450,7 +450,7 @@ export default function ArtistFiles() {
             ))}
           </ul>
           {!uploading && failed.length > 0 && (
-            <button className="mt-2 px-3 py-1.5 rounded-sm border text-sm" onClick={retryFailed}>
+            <button className="mt-2 px-3 py-1.5 rounded-sm border text-sm transition-all duration-150 active:translate-y-px focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none hover:bg-muted" onClick={retryFailed}>
               Retry failed files
             </button>
           )}
@@ -479,7 +479,7 @@ export default function ArtistFiles() {
               onClick={mergeSelected}
               disabled={busy || selected.length < 2}
               title="Put the ticked models' files into one model"
-              className="inline-flex items-center gap-2 px-3 py-2 rounded-sm border text-sm disabled:opacity-50"
+              className="inline-flex items-center gap-2 px-3 py-2 rounded-sm border text-sm disabled:opacity-50 transition-all duration-150 active:translate-y-px focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none hover:bg-muted"
             >
               <Merge className="h-4 w-4" /> Merge into one model
             </button>
@@ -487,18 +487,18 @@ export default function ArtistFiles() {
               onClick={() => { setReplaceTags(false); setTagDialog('models') }}
               disabled={busy}
               title="Add tags such as era and scale to the ticked models"
-              className="inline-flex items-center gap-2 px-3 py-2 rounded-sm border text-sm disabled:opacity-50"
+              className="inline-flex items-center gap-2 px-3 py-2 rounded-sm border text-sm disabled:opacity-50 transition-all duration-150 active:translate-y-px focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none hover:bg-muted"
             >
               <Tag className="h-4 w-4" /> Tags
             </button>
             <button
               onClick={deleteSelected}
               disabled={busy}
-              className="inline-flex items-center gap-2 px-3 py-2 rounded-sm border text-sm text-destructive disabled:opacity-50"
+              className="inline-flex items-center gap-2 px-3 py-2 rounded-sm border text-sm text-destructive disabled:opacity-50 transition-all duration-150 active:translate-y-px focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none hover:bg-destructive/10"
             >
               <Trash2 className="h-4 w-4" /> Delete
             </button>
-            <button onClick={() => setSelected([])} className="px-3 py-2 rounded-sm border text-sm">
+            <button onClick={() => setSelected([])} className="px-3 py-2 rounded-sm border text-sm transition-all duration-150 active:translate-y-px focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none hover:bg-muted">
               Clear ({selected.length})
             </button>
           </div>
@@ -521,7 +521,7 @@ export default function ArtistFiles() {
                 <h2 className="font-semibold">{section || 'Single uploads'}</h2>
                 <span className="text-sm text-muted-foreground">{list.length} model{list.length === 1 ? '' : 's'}</span>
                 <button
-                  className="ml-auto text-sm text-primary"
+                  className="ml-auto text-sm text-primary transition-colors hover:underline underline-offset-4 focus-visible:outline-none focus-visible:underline"
                   onClick={() => setSelected((s) => (allTicked
                     ? s.filter((id) => !list.some((m) => m.id === id))
                     : Array.from(new Set([...s, ...list.map((m) => m.id)]))))}
@@ -595,7 +595,7 @@ function TutorialVideo({ open, onToggle }: { open: boolean; onToggle: (open: boo
       <button
         type="button"
         onClick={() => onToggle(!open)}
-        className="inline-flex items-center gap-2 text-sm font-medium text-primary"
+        className="inline-flex items-center gap-2 text-sm font-medium text-primary transition-colors hover:underline underline-offset-4 focus-visible:outline-none focus-visible:underline"
         aria-expanded={open}
       >
         <PlayCircle className="h-4 w-4" />
@@ -655,7 +655,7 @@ function ModelCard({
   const off = disabled || saving
 
   return (
-    <div className={`flex flex-col rounded-sm border bg-background ${selected ? 'border-primary ring-2 ring-primary/40' : ''}`}>
+    <div className={`flex flex-col rounded-sm border bg-background transition-shadow duration-200 hover:shadow-md ${selected ? 'border-primary ring-2 ring-primary/40' : ''}`}>
       <div className="relative aspect-square overflow-hidden rounded-t-sm bg-muted">
         {model.thumbnailUrl ? (
           <img src={model.thumbnailUrl} alt="" className="h-full w-full object-cover" loading="lazy" />
@@ -667,7 +667,7 @@ function ModelCard({
         <label className="absolute left-2 top-2 flex cursor-pointer items-center gap-1 rounded-sm bg-background/90 px-2 py-1 text-xs shadow">
           <input type="checkbox" checked={selected} onChange={onToggle} /> Use
         </label>
-        <label className={`absolute bottom-2 right-2 flex cursor-pointer items-center gap-1 rounded-sm bg-background/90 px-2 py-1 text-xs shadow ${off ? 'pointer-events-none opacity-50' : ''}`}>
+        <label className={`absolute bottom-2 right-2 flex cursor-pointer items-center gap-1 rounded-sm bg-background/90 px-2 py-1 text-xs shadow transition-all duration-150 hover:bg-background hover:shadow-md active:translate-y-px ${off ? 'pointer-events-none opacity-50' : ''}`}>
           <ImagePlus className="h-3.5 w-3.5" /> {model.thumbnailUrl ? 'Change picture' : 'Add picture'}
           <input
             type="file"
@@ -728,7 +728,7 @@ function ModelCard({
           </label>
         )}
 
-        <button type="button" className="mt-auto flex items-center gap-1 text-xs text-primary" onClick={() => setOpen((o) => !o)}>
+        <button type="button" className="mt-auto flex items-center gap-1 text-xs text-primary transition-colors hover:underline underline-offset-4 focus-visible:outline-none focus-visible:underline" onClick={() => setOpen((o) => !o)}>
           {open ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
           {open ? 'Hide files' : `Show files (${files.length})`}
         </button>
@@ -744,7 +744,7 @@ function ModelCard({
                 {files.length > 1 && (
                   <button
                     type="button"
-                    className="shrink-0 rounded-sm border px-1"
+                    className="shrink-0 rounded-sm border px-1 transition-all duration-150 active:translate-y-px focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none hover:bg-muted"
                     disabled={off}
                     title="Make this file a model of its own"
                     onClick={() => act(async () => { await filesApi.split(f.id); await onReload() }, 'Could not move that file')}
@@ -754,7 +754,7 @@ function ModelCard({
                 )}
                 <button
                   type="button"
-                  className="shrink-0 text-destructive"
+                  className="shrink-0 rounded-sm text-destructive transition-all duration-150 active:translate-y-px focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none hover:bg-destructive/10"
                   disabled={off}
                   aria-label={`Delete ${f.fileName}`}
                   onClick={() => {

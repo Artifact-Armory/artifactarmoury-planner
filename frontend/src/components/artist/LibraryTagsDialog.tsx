@@ -110,7 +110,7 @@ export default function LibraryTagsDialog({
       <div className="my-8 w-full max-w-2xl rounded-sm border bg-background shadow-lg">
         <div className="flex items-center justify-between border-b px-4 py-3">
           <h2 className="font-semibold">{title}</h2>
-          <button type="button" onClick={onClose} aria-label="Close" disabled={saving}><X className="h-5 w-5" /></button>
+          <button type="button" onClick={onClose} aria-label="Close" disabled={saving} className="rounded-sm p-1 transition-all duration-150 active:translate-y-px focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none hover:bg-muted"><X className="h-5 w-5" /></button>
         </div>
         <div className="space-y-4 p-4">
           {intro && <div className="text-sm text-muted-foreground">{intro}</div>}
@@ -124,7 +124,7 @@ export default function LibraryTagsDialog({
                   type="button"
                   disabled={saving}
                   onClick={() => setModelClass(modelClass === c.slug ? null : c.slug)}
-                  className={`rounded-full border px-4 py-1.5 text-sm font-medium ${
+                  className={`rounded-full border px-4 py-1.5 text-sm font-medium transition-all duration-150 active:translate-y-px focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none ${
                     modelClass === c.slug ? 'border-primary bg-primary text-primary-foreground' : 'border-border hover:border-primary/50'
                   }`}
                 >
@@ -152,10 +152,10 @@ export default function LibraryTagsDialog({
           {error && <p className="text-sm text-destructive">{error}</p>}
         </div>
         <div className="flex justify-end gap-2 border-t px-4 py-3">
-          <button type="button" className="rounded-sm border px-4 py-2 text-sm" onClick={onClose} disabled={saving}>Cancel</button>
+          <button type="button" className="rounded-sm border px-4 py-2 text-sm transition-all duration-150 active:translate-y-px focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none hover:bg-muted" onClick={onClose} disabled={saving}>Cancel</button>
           <button
             type="button"
-            className="rounded-sm bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-60"
+            className="rounded-sm bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-60 transition-all duration-150 active:translate-y-px focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none hover:bg-primary/80"
             onClick={save}
             disabled={saving}
           >
