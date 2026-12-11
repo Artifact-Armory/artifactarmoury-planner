@@ -29,6 +29,25 @@ function errMessage(err: unknown, fallback: string): string {
   return anyErr?.response?.data?.message || anyErr?.message || fallback
 }
 
+/** Busy server, rate limit or dropped connection: worth another go. A bad file isn't. */
+function isRetryable(err: unknown): boolean {
+  const status = (err as any)?.response?.status as number | undefined
+  return status == null || status === 429 || status >= 500
+}
+
+/** Runs fn, trying again up to 3 more times (after 3, 10 and 30 seconds) on a passing problem. */
+async function withRetry<T>(fn: () => Promise<T>): Promise<T> {
+  const waits = [3000, 10000, 30000]
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await fn()
+    } catch (err) {
+      if (attempt >= waits.length || !isRetryable(err)) throw err
+      await new Promise((r) => setTimeout(r, waits[attempt]))
+    }
+  }
+}
+
 /** Folder a file came from when a whole folder or ZIP was chosen ("Tanks/Shermans"), else null. */
 function folderOf(file: File): string | null {
   const rel = (file as any).webkitRelativePath as string | undefined
@@ -156,7 +175,7 @@ export default function ArtistFiles() {
         try {
           if (preview) await filesApi.updateModel(model.id, { previewFileId: uploaded.get(preview)! })
           const img = await renderModelThumbnail(preview ? [preview] : ok)
-          if (img) await filesApi.setThumbnail(model.id, img)
+          if (img) await withRetry(() => filesApi.setThumbnail(model.id, img))
         } catch {
           // A missing picture isn't worth stopping for; the artist can add one.
         }
@@ -183,7 +202,8 @@ export default function ArtistFiles() {
         update(i, { status: 'uploading' })
         try {
           const { key } = await uploadsApi.uploadDirect(it.file, 'library', (pct) => update(i, { pct }))
-          const saved = await filesApi.register(key, it.file.name, it.folder, it.modelId)
+          // The file is already in storage, so only the save is tried again.
+          const saved = await withRetry(() => filesApi.register(key, it.file.name, it.folder, it.modelId))
           uploaded?.set(it.file, saved.id)
           update(i, { status: 'done', pct: 100 })
         } catch (err) {

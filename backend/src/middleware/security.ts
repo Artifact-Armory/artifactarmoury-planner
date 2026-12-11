@@ -232,7 +232,9 @@ export const generalRateLimit = rateLimit({
     req.path === '/health' ||
     req.path === '/health/queues' ||
     PREVIEW_GLB_PATH.test(req.path) ||
-    req.path.startsWith('/api/uploads/'),
+    req.path.startsWith('/api/uploads/') ||
+    // My Files: libraryRateLimit counts these per artist (a ZIP makes one call per file).
+    req.path === '/api/files' || req.path.startsWith('/api/files/'),
   ...storeFor('rl:general:')
 });
 
@@ -290,6 +292,25 @@ export const presignRateLimit = rateLimit({
   legacyHeaders: false,
   keyGenerator: rateLimitKeyGenerator,
   ...storeFor('rl:presign:')
+});
+
+/**
+ * My Files (artist file library), per artist per hour. Runs after authenticate, so it
+ * keys by artist. A ZIP upload makes about two calls per file (save the file, then its
+ * card's picture), so a big catalogue ZIP would trip the 300-per-15-minutes general
+ * limit and fail every file after that. Reading the library (GET) isn't counted.
+ * LIBRARY_RATE_LIMIT_MAX (default 10000).
+ */
+export const libraryRateLimit = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: Number(process.env.LIBRARY_RATE_LIMIT_MAX ?? 10000),
+  message: 'Too many library requests, please try again later',
+  handler: rateLimitHandler,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: rateLimitKeyGenerator,
+  skip: (req) => req.method === 'GET',
+  ...storeFor('rl:library:')
 });
 
 /**

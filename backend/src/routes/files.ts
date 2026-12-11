@@ -27,7 +27,7 @@ import path from 'path';
 import { db } from '../db';
 import logger from '../utils/logger';
 import { authenticate, requireArtist, requireVerifiedEmail, requireTwoFactor } from '../middleware/auth';
-import { presignRateLimit } from '../middleware/security';
+import { presignRateLimit, libraryRateLimit } from '../middleware/security';
 import { asyncHandler, ValidationError, NotFoundError } from '../middleware/error';
 import { isR2Enabled, objectSize, copyObject, deleteObject, uploadObject, downloadObject, publicUrl } from '../services/r2';
 import { MAX_MODEL_FILE_BYTES, MAX_MODEL_FILE_MB } from '../services/meshConvert';
@@ -169,7 +169,7 @@ function imageType(buf: Buffer): { ext: string; type: string } | null {
   return null;
 }
 
-router.use(authenticate, requireArtist);
+router.use(authenticate, requireArtist, libraryRateLimit);
 
 router.get('/',
   asyncHandler(async (req, res) => {
@@ -499,7 +499,6 @@ router.patch('/models/:id',
 );
 
 router.post('/models/:id/thumbnail',
-  presignRateLimit,
   asyncHandler(async (req, res) => {
     if (!isR2Enabled()) throw new ValidationError('Uploads are not configured (R2 is disabled)');
     const userId = (req as any).userId;
