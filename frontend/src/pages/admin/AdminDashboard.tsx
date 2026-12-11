@@ -1,7 +1,7 @@
 import React from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { Users, Package, ShoppingCart, DollarSign, Flag, Layers, LayoutGrid, Hammer, Save } from 'lucide-react'
+import { Users, Package, ShoppingCart, DollarSign, Flag, Layers, LayoutGrid, Hammer, Save, FolderOpen, Box, HardDrive } from 'lucide-react'
 import { adminApi } from '../../api/endpoints/admin'
 import { formatPrice } from '../../utils/format'
 
@@ -114,6 +114,94 @@ const PlannerStats: React.FC = () => {
                 value: `${m.tables.toLocaleString()} tables`,
               }))}
             />
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
+
+const gbLabel = (bytes: number) => `${(bytes / 1_073_741_824).toFixed(1)} GB`
+
+/** My Files: how many models and files artists keep in their libraries. */
+const LibraryStats: React.FC = () => {
+  const { data, isLoading, isError } = useQuery({
+    queryKey: ['admin', 'library-stats'],
+    queryFn: adminApi.getLibraryStats,
+    refetchInterval: 60000,
+  })
+
+  return (
+    <div className="space-y-4">
+      <div>
+        <h2 className="text-lg font-semibold text-foreground flex items-center gap-2">
+          <FolderOpen size={18} /> My Files
+        </h2>
+        <p className="mt-1 text-xs text-muted-foreground">
+          What artists have uploaded to their file library. A model is one card on My Files (it can hold several files).
+        </p>
+      </div>
+
+      {isLoading ? (
+        <div className="text-sm text-muted-foreground">Loading My Files stats…</div>
+      ) : isError || !data ? (
+        <div className="text-sm text-red-600">Failed to load My Files stats.</div>
+      ) : (
+        <>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <StatCard
+              icon={<Box size={18} />}
+              label="Models in My Files"
+              value={data.totals.models.toLocaleString()}
+              sub={`+${data.totals.modelsLast7.toLocaleString()} in the last 7 days`}
+            />
+            <StatCard
+              icon={<Layers size={18} />}
+              label="Files in My Files"
+              value={data.totals.files.toLocaleString()}
+              sub={`+${data.totals.filesLast7.toLocaleString()} in the last 7 days · ${data.totals.filesUsed.toLocaleString()} used in a listing`}
+            />
+            <StatCard
+              icon={<Users size={18} />}
+              label="Artists using My Files"
+              value={data.totals.artists.toLocaleString()}
+            />
+            <StatCard
+              icon={<HardDrive size={18} />}
+              label="Storage used"
+              value={gbLabel(data.totals.bytes)}
+            />
+          </div>
+
+          <div className="bg-card rounded-lg border border-border overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="text-left text-xs text-muted-foreground border-b border-border">
+                  <th className="px-5 py-2 font-medium">Artist</th>
+                  <th className="px-3 py-2 font-medium text-right">Models</th>
+                  <th className="px-3 py-2 font-medium text-right">Files</th>
+                  <th className="px-3 py-2 font-medium text-right">Used in listings</th>
+                  <th className="px-3 py-2 font-medium text-right">Storage</th>
+                  <th className="px-5 py-2 font-medium text-right">Last upload</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {data.artists.length === 0 ? (
+                  <tr><td colSpan={6} className="px-5 py-6 text-muted-foreground">No uploads yet.</td></tr>
+                ) : (
+                  data.artists.map((a) => (
+                    <tr key={a.id}>
+                      <td className="px-5 py-2 text-foreground">{a.name || 'Unknown artist'}</td>
+                      <td className="px-3 py-2 text-right text-foreground">{a.models.toLocaleString()}</td>
+                      <td className="px-3 py-2 text-right text-foreground">{a.files.toLocaleString()}</td>
+                      <td className="px-3 py-2 text-right text-muted-foreground">{a.filesUsed.toLocaleString()}</td>
+                      <td className="px-3 py-2 text-right text-muted-foreground">{gbLabel(a.bytes)}</td>
+                      <td className="px-5 py-2 text-right text-muted-foreground">{sinceLabel(a.lastUpload)}</td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
           </div>
         </>
       )}
@@ -234,6 +322,8 @@ const AdminDashboard: React.FC = () => {
       </div>
 
       <PlannerStats />
+
+      <LibraryStats />
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Flagged models */}

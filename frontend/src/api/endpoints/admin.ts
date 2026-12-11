@@ -16,6 +16,27 @@ export interface AdminPagination {
   pages: number
 }
 
+export interface AdminLibraryStats {
+  totals: {
+    models: number
+    files: number
+    bytes: number
+    artists: number
+    modelsLast7: number
+    filesLast7: number
+    filesUsed: number
+  }
+  artists: Array<{
+    id: string
+    name: string | null
+    models: number
+    files: number
+    bytes: number
+    filesUsed: number
+    lastUpload: string | null
+  }>
+}
+
 export interface AdminPlannerStats {
   periodDays: number
   visits: {
@@ -246,6 +267,11 @@ export const adminApi = {
   // -- Dashboard ------------------------------------------------------------
   getDashboard: async (): Promise<AdminDashboard> => {
     const { data } = await apiClient.get<AdminDashboard>(`${BASE}/dashboard`)
+    return data
+  },
+
+  getLibraryStats: async (): Promise<AdminLibraryStats> => {
+    const { data } = await apiClient.get<AdminLibraryStats>(`${BASE}/library-stats`)
     return data
   },
 
