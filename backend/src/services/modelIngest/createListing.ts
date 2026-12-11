@@ -31,7 +31,7 @@ export const VALID_PRINTER_TYPES = ['fdm', 'resin', 'both'];
 // tavern + well), each of several files. Caps are generous but bounded: every
 // extra file is a separate background conversion + preview bake.
 export const MAX_EXTRA_PARTS = 250;
-export const MAX_COMPONENTS = 20;
+export const MAX_COMPONENTS = 50;
 // Store-page gallery photos (beyond the required thumbnail) — shared by the
 // initial upload and the standalone add-more-photos route so a model can't
 // exceed the cap via either path.

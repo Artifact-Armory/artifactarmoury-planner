@@ -22,7 +22,7 @@ const MESH_RE = /\.(stl|obj|3mf)$/i
 const MAX_ENTRY_BYTES = 900 * 1024 * 1024
 // Total unpacked size per ZIP. Keeps a bad ZIP from filling the artist's disk.
 const MAX_ZIP_TOTAL_BYTES = 20 * 1024 * 1024 * 1024
-// Entries looked at per ZIP (all kinds, not only models). Library cap is 5000.
+// Entries looked at per ZIP (all kinds, not only models). Library cap is 20000.
 const MAX_ZIP_ENTRIES = 10000
 const MAX_CENTRAL_DIR_BYTES = 64 * 1024 * 1024
 

@@ -34,8 +34,8 @@ import { MAX_MODEL_FILE_BYTES, MAX_MODEL_FILE_MB } from '../services/meshConvert
 
 const router = Router();
 
-const MAX_FILES = Number(process.env.ARTIST_FILE_LIBRARY_MAX_FILES) || 5000;
-const MAX_GB = Number(process.env.ARTIST_FILE_LIBRARY_MAX_GB) || 50;
+const MAX_FILES = Number(process.env.ARTIST_FILE_LIBRARY_MAX_FILES) || 20000;
+const MAX_GB = Number(process.env.ARTIST_FILE_LIBRARY_MAX_GB) || 200;
 const MAX_BYTES = MAX_GB * 1024 * 1024 * 1024;
 const LIBRARY_KEY_RE = /^library\/[0-9a-f]{32}\.(stl|obj|3mf)$/;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

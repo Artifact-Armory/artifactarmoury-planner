@@ -11,7 +11,7 @@ import { flatSections, FlatSection, groupForUpload, guessPreview, imageFileToDat
 const MESH_RE = /\.(stl|obj|3mf)$/i
 const CONCURRENCY = 3
 // Must match the listing form's MAX_COMPONENTS (CreateModel.tsx).
-const MAX_MODELS_PER_LISTING = 20
+const MAX_MODELS_PER_LISTING = 50
 const mb = (bytes: number) => `${(bytes / 1_048_576).toFixed(1)} MB`
 const gb = (bytes: number) => `${(bytes / 1_073_741_824).toFixed(1)} GB`
 
