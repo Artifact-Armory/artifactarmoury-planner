@@ -11,7 +11,9 @@ import { flatSections, FlatSection, groupForUpload, guessPreview, imageFileToDat
 const MESH_RE = /\.(stl|obj|3mf)$/i
 const CONCURRENCY = 3
 // Must match the listing form's MAX_COMPONENTS (CreateModel.tsx).
-const MAX_MODELS_PER_LISTING = 50
+const MAX_MODELS_PER_LISTING = 250
+// Model cards shown per page.
+const PAGE_SIZE = 50
 const mb = (bytes: number) => `${(bytes / 1_048_576).toFixed(1)} MB`
 const gb = (bytes: number) => `${(bytes / 1_073_741_824).toFixed(1)} GB`
 
@@ -72,6 +74,7 @@ export default function ArtistFiles() {
   const [notice, setNotice] = React.useState<string | null>(null)
   const [status, setStatus] = React.useState<string | null>(null)
   const [query, setQuery] = React.useState('')
+  const [page, setPage] = React.useState(0)
   const [selected, setSelected] = React.useState<string[]>([])
   const [working, setWorking] = React.useState(false)
   const [flatAsk, setFlatAsk] = React.useState<{ sections: FlatSection[]; resolve: (asOne: Set<string> | null) => void } | null>(null)
@@ -328,6 +331,19 @@ export default function ArtistFiles() {
     return Array.from(map.entries())
   }, [shownModels])
 
+  // Pages of PAGE_SIZE cards, in the same order as the sections above.
+  const ordered = React.useMemo(() => sections.flatMap(([, list]) => list), [sections])
+  const pageCount = Math.max(1, Math.ceil(ordered.length / PAGE_SIZE))
+  const pageNo = Math.min(page, pageCount - 1)
+  const pageSections = React.useMemo(() => {
+    const onPage = new Set(ordered.slice(pageNo * PAGE_SIZE, (pageNo + 1) * PAGE_SIZE).map((m) => m.id))
+    return sections
+      .map(([section, list]) => [section, list, list.filter((m) => onPage.has(m.id))] as const)
+      .filter(([, , shown]) => shown.length > 0)
+  }, [sections, ordered, pageNo])
+  React.useEffect(() => { setPage(0) }, [query])
+  const allShownTicked = ordered.length > 0 && ordered.every((m) => selected.includes(m.id))
+
   const done = queue.filter((q) => q.status === 'done').length
   const failed = queue.filter((q) => q.status === 'failed')
   const uploadingNow = queue.some((q) => q.status === 'uploading' || q.status === 'waiting')
@@ -413,18 +429,21 @@ export default function ArtistFiles() {
 
       {flatAsk && (
         <div className="mt-4 rounded-sm border border-primary/40 bg-primary/5 p-4 text-sm">
-          <p className="font-medium">These have no subfolders. How should we group the files?</p>
+          <p className="font-medium">Some files aren't in a subfolder. How should we group them?</p>
+          {flatAsk.sections.some((s) => s.mixed) && (
+            <p className="mt-1 text-muted-foreground">Files in subfolders still become one model per subfolder.</p>
+          )}
           <ul className="mt-3 space-y-2">
             {flatAsk.sections.map((s) => (
               <li key={s.section} className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-4">
-                <span className="font-medium sm:w-64 truncate">{s.section} <span className="font-normal text-muted-foreground">({s.count} files)</span></span>
+                <span className="font-medium sm:w-64 truncate">{s.section} <span className="font-normal text-muted-foreground">({s.count} {s.mixed ? 'loose files' : 'files'})</span></span>
                 <label className="flex items-center gap-2">
                   <input type="radio" checked={!flatChoice[s.section]} onChange={() => setFlatChoice((c) => ({ ...c, [s.section]: false }))} />
-                  Each file is its own model
+                  Each {s.mixed ? 'loose file' : 'file'} is its own model
                 </label>
                 <label className="flex items-center gap-2">
                   <input type="radio" checked={!!flatChoice[s.section]} onChange={() => setFlatChoice((c) => ({ ...c, [s.section]: true }))} />
-                  All files are parts of one model
+                  All {s.mixed ? 'loose files' : 'files'} are parts of one model
                 </label>
               </li>
             ))}
@@ -493,6 +512,16 @@ export default function ArtistFiles() {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
+        {query.trim() && ordered.length > 0 && (
+          <button
+            onClick={() => setSelected((s) => (allShownTicked
+              ? s.filter((id) => !ordered.some((m) => m.id === id))
+              : Array.from(new Set([...s, ...ordered.map((m) => m.id)]))))}
+            className="px-3 py-2 rounded-sm border text-sm transition-all duration-150 active:translate-y-px focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none hover:bg-muted whitespace-nowrap"
+          >
+            {allShownTicked ? 'Untick' : 'Tick'} all {ordered.length} found
+          </button>
+        )}
         {selected.length > 0 && (
           <div className="flex flex-wrap gap-2">
             <button
@@ -532,8 +561,10 @@ export default function ArtistFiles() {
         </p>
       )}
 
+      {pageCount > 1 && <Pager page={pageNo} pageCount={pageCount} total={ordered.length} onPage={setPage} />}
+
       <div className="mt-4 space-y-8">
-        {sections.map(([section, list]) => {
+        {pageSections.map(([section, list, shown]) => {
           const allTicked = list.every((m) => selected.includes(m.id))
           return (
             <section key={section}>
@@ -550,7 +581,7 @@ export default function ArtistFiles() {
                 </button>
               </div>
               <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                {list.map((m) => (
+                {shown.map((m) => (
                   <ModelCard
                     key={m.id}
                     model={m}
@@ -569,6 +600,10 @@ export default function ArtistFiles() {
           )
         })}
       </div>
+
+      {pageCount > 1 && (
+        <Pager page={pageNo} pageCount={pageCount} total={ordered.length} onPage={(n) => { setPage(n); window.scrollTo({ top: 0 }) }} />
+      )}
 
       {tagDialog === 'models' && (
         <LibraryTagsDialog
@@ -635,6 +670,21 @@ function TutorialVideo({ open, onToggle }: { open: boolean; onToggle: (open: boo
           </video>
         </div>
       )}
+    </div>
+  )
+}
+
+
+/** "Page 2 of 6 · 287 models" with Previous / Next. */
+function Pager({ page, pageCount, total, onPage }: { page: number; pageCount: number; total: number; onPage: (n: number) => void }) {
+  const btn = 'px-3 py-1.5 rounded-sm border text-sm transition-all duration-150 active:translate-y-px focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50 disabled:pointer-events-none hover:bg-muted'
+  return (
+    <div className="mt-4 flex items-center justify-between gap-3 text-sm">
+      <span className="text-muted-foreground">Page {page + 1} of {pageCount} · {total} models</span>
+      <div className="flex gap-2">
+        <button className={btn} disabled={page === 0} onClick={() => onPage(page - 1)}>Previous</button>
+        <button className={btn} disabled={page >= pageCount - 1} onClick={() => onPage(page + 1)}>Next</button>
+      </div>
     </div>
   )
 }

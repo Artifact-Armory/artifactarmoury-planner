@@ -11,8 +11,11 @@ export type UploadGroup = {
   files: File[]
 }
 
-/** A ZIP/folder with only loose files and no subfolders: we ask how to group it. */
-export type FlatSection = { section: string; count: number }
+/**
+ * A ZIP/folder with more than one loose file (not in a subfolder): we ask how to
+ * group those. `mixed` = it also has subfolders, which become models as usual.
+ */
+export type FlatSection = { section: string; count: number; mixed: boolean }
 
 const stem = (fileName: string) => fileName.replace(/\.(stl|obj|3mf)$/i, '') || fileName
 
@@ -77,7 +80,7 @@ export function groupForUpload(files: File[], flatAsOne: Set<string> = new Set()
   return Array.from(groups.values())
 }
 
-/** ZIPs/folders whose files are all loose (no subfolders) and more than one. */
+/** ZIPs/folders with more than one loose file, whether or not they also have subfolders. */
 export function flatSections(files: File[]): FlatSection[] {
   const groups = groupForUpload(files)
   const loose = new Map<string, number>()
@@ -88,8 +91,8 @@ export function flatSections(files: File[]): FlatSection[] {
     else hasFolders.add(g.section)
   }
   return Array.from(loose.entries())
-    .filter(([s, n]) => n > 1 && !hasFolders.has(s))
-    .map(([section, count]) => ({ section, count }))
+    .filter(([, n]) => n > 1)
+    .map(([section, count]) => ({ section, count, mixed: hasFolders.has(section) }))
 }
 
 /** A file named like a preview ("preview", "full assembly", "assembled", "full model"). */
