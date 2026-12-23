@@ -89,8 +89,47 @@ function useIsPhone(): boolean {
   return isPhone
 }
 
+// The hero video shows Canada House (both artists), then Old City (BlackSheepScenery only).
+// Seconds into the loop, halfway through each dissolve; keep in step with public/videos/hero-loop.mp4.
+const OLD_CITY_FROM = 15.5
+const OLD_CITY_TO = 31.5
+
+// BlackSheepScenery is on both tables, so it sits last and stays put when Wargame3D fades out.
+const HERO_ARTISTS = [
+  { name: 'Wargame3D', slug: 'wargame3d', logo: '/credits/wargame3d.webp', inOldCity: false },
+  { name: 'BlackSheepScenery', slug: 'blacksheepscenery', logo: '/credits/blacksheepscenery.webp', inOldCity: true },
+] as const
+
+/** Credits the artists whose models are on screen, in the hero's bottom right corner. */
+const HeroCredits: React.FC<{ oldCity: boolean }> = ({ oldCity }) => (
+  <div className="absolute bottom-3 right-4 flex flex-col items-end gap-1 sm:bottom-5 sm:right-6 sm:gap-1.5">
+    <span className="text-xs text-white/70">Models by</span>
+    <div className="flex gap-3 sm:gap-4">
+      {HERO_ARTISTS.map((artist) => (
+        <Link
+          key={artist.slug}
+          to={`/artists/${artist.slug}`}
+          className={`flex items-center gap-2 text-xs font-medium text-white/90 transition-[opacity,visibility] duration-500 hover:text-white hover:underline sm:text-sm ${
+            oldCity && !artist.inOldCity ? 'invisible opacity-0' : 'visible opacity-100'
+          }`}
+        >
+          <img
+            src={artist.logo}
+            alt=""
+            width={48}
+            height={48}
+            className="h-8 w-8 rounded-full bg-white object-cover ring-1 ring-white/40 sm:h-12 sm:w-12"
+          />
+          {artist.name}
+        </Link>
+      ))}
+    </div>
+  </div>
+)
+
 const Home: React.FC = () => {
   const isPhone = useIsPhone()
+  const [oldCityOnScreen, setOldCityOnScreen] = React.useState(false)
   const { data: trendingModels, isLoading: loadingTrending } = useQuery({
     queryKey: ['trending-models'],
     queryFn: () => browseApi.getTrendingModels(8),
@@ -130,6 +169,10 @@ const Home: React.FC = () => {
             playsInline
             preload="metadata"
             aria-hidden="true"
+            onTimeUpdate={(e) => {
+              const t = e.currentTarget.currentTime
+              setOldCityOnScreen(t >= OLD_CITY_FROM && t < OLD_CITY_TO)
+            }}
           />
         )}
         <div className="absolute inset-0 -z-10 bg-gradient-to-t from-black/80 via-black/40 to-black/10" />
@@ -172,6 +215,8 @@ const Home: React.FC = () => {
             )}
           </div>
         </div>
+        {/* Phones show the poster, which is always Canada House. */}
+        <HeroCredits oldCity={!isPhone && oldCityOnScreen} />
       </section>
 
       <section className="mt-10 grid gap-5 sm:grid-cols-3">
