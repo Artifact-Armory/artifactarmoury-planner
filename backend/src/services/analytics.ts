@@ -7,7 +7,8 @@ import logger from '../utils/logger';
 
 const log = logger.child('ANALYTICS');
 
-export type EventType = 'product_view' | 'search_query' | 'planner_placement' | 'planner_open' | 'wishlist_add';
+export type EventType = 'product_view' | 'search_query' | 'planner_placement' | 'planner_open' | 'wishlist_add'
+  | 'visit' | 'signup' | 'order_created';
 
 export interface AnalyticsEvent {
   type: EventType;
@@ -64,6 +65,22 @@ export const logPlannerOpen = (
   mode: string,
   opts: { userId?: string | null; sessionId?: string | null } = {},
 ) => logEvent({ type: 'planner_open', source: 'planner', metadata: { mode }, ...opts });
+
+/** A new browser tab arrived on the site. `tabId` links it to that tab's planner events. */
+export const logVisit = (
+  from: { source: string; paid: boolean; campaign: string | null },
+  opts: { userId?: string | null; sessionId?: string | null; tabId?: string | null } = {},
+) => logEvent({
+  type: 'visit',
+  source: from.source,
+  userId: opts.userId,
+  sessionId: opts.sessionId,
+  metadata: { tab: opts.tabId ?? null, paid: from.paid, ...(from.campaign ? { campaign: from.campaign } : {}) },
+});
+
+/** The API client's random per-browser id, or null if missing or malformed. */
+export const sessionIdFrom = (header: string | undefined): string | null =>
+  header && /^[\w-]{8,64}$/.test(header) ? header : null;
 
 export const logWishlistAdd = (
   modelId: string,

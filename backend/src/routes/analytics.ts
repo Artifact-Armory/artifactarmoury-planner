@@ -8,7 +8,9 @@ import { Router } from 'express';
 import { db } from '../db';
 import { optionalAuth, authenticate, requireArtist } from '../middleware/auth';
 import { asyncHandler } from '../middleware/error';
-import { logPlannerPlacement, logPlannerOpen } from '../services/analytics';
+import { logPlannerPlacement, logPlannerOpen, logVisit, sessionIdFrom } from '../services/analytics';
+import { classifyVisit } from '../utils/trafficSource';
+import { isNonHumanRequest } from '../utils/botDetect';
 import { ensureRollupsFresh } from '../services/analyticsRollup';
 import { getSummary, getTimeseries, getProducts, siteSearches, getModelFunnel, type Range } from '../services/artistAnalytics';
 
@@ -63,6 +65,35 @@ router.post(
       userId: (req as any).userId ?? null,
       sessionId: typeof req.body?.sessionId === 'string' ? req.body.sessionId.slice(0, 64) : null,
     });
+    res.status(204).end();
+  }),
+);
+
+// POST /api/analytics/visit { sessionId, referrerHost, utmSource, utmMedium, utmCampaign, clickId }
+// Sent once per browser tab, so the admin dashboard can show where visitors come from.
+router.post(
+  '/visit',
+  optionalAuth,
+  asyncHandler(async (req, res) => {
+    const sessionId = sessionIdFrom(req.get('x-session-id'));
+    if (sessionId && !isNonHumanRequest(req)) {
+      const b = req.body ?? {};
+      logVisit(
+        classifyVisit({
+          referrerHost: b.referrerHost,
+          utmSource: b.utmSource,
+          utmMedium: b.utmMedium,
+          utmCampaign: b.utmCampaign,
+          clickId: b.clickId,
+          userAgent: req.get('user-agent'),
+        }),
+        {
+          userId: (req as any).userId ?? null,
+          sessionId,
+          tabId: typeof b.sessionId === 'string' ? b.sessionId.slice(0, 64) : null,
+        },
+      );
+    }
     res.status(204).end();
   }),
 );

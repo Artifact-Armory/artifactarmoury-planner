@@ -65,6 +65,22 @@ export interface AdminPlannerStats {
   topOnSavedTables: Array<{ id: string; name: string; artistName: string | null; tables: number }>
 }
 
+export interface AdminTrafficReport {
+  periodDays: number
+  trackedSince: string | null
+  sources: Array<{
+    source: string
+    paid: boolean
+    visits: number
+    visitors: number
+    viewedModel: number
+    openedPlanner: number
+    signups: number
+    orders: number
+  }>
+  campaigns: Array<{ source: string; campaign: string; visits: number; visitors: number }>
+}
+
 export interface AdminDashboard {
   stats: {
     customer_count: string
@@ -277,6 +293,11 @@ export const adminApi = {
 
   getPlannerStats: async (days = 30): Promise<AdminPlannerStats> => {
     const { data } = await apiClient.get<AdminPlannerStats>(`${BASE}/planner-stats`, { params: { days } })
+    return data
+  },
+
+  getTrafficSources: async (days = 30): Promise<AdminTrafficReport> => {
+    const { data } = await apiClient.get<AdminTrafficReport>(`${BASE}/traffic-sources`, { params: { days } })
     return data
   },
 

@@ -193,7 +193,7 @@ const Home: React.FC = () => {
             Models are digital STL files for 3D printing, delivered as instant downloads. No physical item is shipped.
           </p>
           <div className="mt-6 flex flex-wrap gap-3">
-            {/* The planner needs a tablet or bigger, so on a phone browsing leads. */}
+            {/* Browsing leads: it is where people buy. Phones get no planner button, as it needs a tablet or bigger. */}
             {isPhone ? (
               <>
                 <Link to="/browse" className={HERO_PRIMARY}>
@@ -205,11 +205,11 @@ const Home: React.FC = () => {
               </>
             ) : (
               <>
-                <Link to="/planner" className={HERO_PRIMARY}>
-                  Open the planner
+                <Link to="/browse" className={HERO_PRIMARY}>
+                  Browse the models
                 </Link>
-                <Link to="/browse" className={HERO_SECONDARY}>
-                  Browse the marketplace
+                <Link to="/planner" className={HERO_SECONDARY}>
+                  Open the planner
                 </Link>
               </>
             )}

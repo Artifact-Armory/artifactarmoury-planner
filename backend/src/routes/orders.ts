@@ -31,6 +31,7 @@ import {
 import { rateFor, vatOnLines, isKnownTaxCountry, DEFAULT_TAX_COUNTRY } from '../services/vat';
 import { calculateOrderTax, recordTaxTransaction } from '../services/stripeTax';
 import { cardFeeOn, cardFeePercentFor } from '../services/cardFee';
+import { logEvent, sessionIdFrom } from '../services/analytics';
 
 const router = Router();
 
@@ -544,6 +545,13 @@ router.post('/',
       logger.info('Order created', {
         orderId: order.id, orderNumber: order.order_number,
         subtotal, tax, total, taxCountry: taxCountryFinal, taxRate, stripeTaxCalculationId,
+      });
+      // Links the order to where its buyer came from. Reports count it once it is paid.
+      logEvent({
+        type: 'order_created',
+        userId,
+        sessionId: sessionIdFrom(req.get('x-session-id')),
+        metadata: { orderId: order.id },
       });
 
       res.status(201).json({

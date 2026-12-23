@@ -4,7 +4,7 @@ import LegalLayout, { LegalSection } from './LegalLayout'
 
 const PrivacyPolicy: React.FC = () => {
   return (
-    <LegalLayout title="Privacy Policy" updated="5 October 2026">
+    <LegalLayout title="Privacy Policy" updated="23 December 2026">
       <LegalSection heading="1. Who we are">
         <p>
           Artifact Armoury (“we”, “us”, “our”) is the trading name of{' '}
@@ -58,8 +58,9 @@ const PrivacyPolicy: React.FC = () => {
             handle any dispute.
           </li>
           <li>
-            <strong>Usage data</strong> — pages viewed, searches, and interactions with the
-            marketplace and planner. This is used to run and improve the service and to
+            <strong>Usage data</strong> — pages viewed, searches, interactions with the
+            marketplace and planner, and how you reached us: the name of the site or app that
+            linked to us and any campaign label on the link. This is used to run and improve the service and to
             give artists aggregate, non-identifying analytics about their own listings
             (e.g. view and sale counts) — never your individual identity.
           </li>
@@ -90,9 +91,12 @@ const PrivacyPolicy: React.FC = () => {
             device until you clear them or sign out, and need no consent.
           </li>
           <li>
-            <strong>Usage analytics</strong> — a random session identifier kept in your
-            browser’s session storage (it is removed when you close the tab) so we can group
-            the pages and listings viewed in one visit. It is not shared with advertisers or
+            <strong>Usage analytics</strong> — random identifiers kept in your browser: one
+            in session storage, removed when you close the tab, and one in local storage,
+            which stays until you clear it. They let us group the pages viewed in one visit,
+            tell new visitors from returning ones, and see which sites bring visitors, sign-ups
+            and orders. If you are signed in, or go on to create an account or place an order,
+            that activity is linked to your account. None of this is shared with advertisers or
             third-party analytics companies, and artists only see aggregate counts. Because
             analytics is not strictly necessary, you can switch it off by blocking site
             storage in your browser, and the site will work as normal.

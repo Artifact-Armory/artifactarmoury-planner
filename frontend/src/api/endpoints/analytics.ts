@@ -24,4 +24,14 @@ export const analyticsApi = {
   plannerOpen: (mode: 'new' | 'saved' | 'shared' | 'view'): void => {
     apiClient.post('/api/analytics/planner-open', { mode, sessionId: sessionId() }).catch(() => {})
   },
+  /** Fire-and-forget: where this visit came from (lib/trackVisit.ts sends it once per tab). */
+  visit: (from: {
+    referrerHost: string | null
+    utmSource: string | null
+    utmMedium: string | null
+    utmCampaign: string | null
+    clickId: string | null
+  }): void => {
+    apiClient.post('/api/analytics/visit', { ...from, sessionId: sessionId() }).catch(() => {})
+  },
 }

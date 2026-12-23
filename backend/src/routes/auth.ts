@@ -17,6 +17,7 @@ import {
 } from '../middleware/auth';
 import { authRateLimit, emailRateLimit } from '../middleware/security';
 import { asyncHandler } from '../middleware/error';
+import { logEvent, sessionIdFrom } from '../services/analytics';
 import { ValidationError, ConflictError, AuthenticationError } from '../middleware/error';
 import { sendVerificationEmail, sendPasswordResetEmail, sendPasswordChangedEmail, sendNoticeEmail } from '../services/email';
 
@@ -195,6 +196,7 @@ router.post('/register', authRateLimit, asyncHandler(async (req, res) => {
   );
 
   logger.info('User registered', { userId: user.id, email: user.email });
+  logEvent({ type: 'signup', userId: user.id, sessionId: sessionIdFrom(req.get('x-session-id')) });
 
   // Send the email-verification link (async, don't block the response).
   await issueVerificationEmail(user);

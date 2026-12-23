@@ -1,7 +1,7 @@
 import React from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { Users, Package, ShoppingCart, DollarSign, Flag, Layers, LayoutGrid, Hammer, Save, FolderOpen, Box, HardDrive } from 'lucide-react'
+import { Users, Package, ShoppingCart, DollarSign, Flag, Layers, LayoutGrid, Hammer, Save, FolderOpen, Box, HardDrive, Compass } from 'lucide-react'
 import { adminApi } from '../../api/endpoints/admin'
 import { formatPrice } from '../../utils/format'
 
@@ -115,6 +115,102 @@ const PlannerStats: React.FC = () => {
               }))}
             />
           </div>
+        </>
+      )}
+    </div>
+  )
+}
+
+/** Where visitors come from, and what each source led to. */
+const TrafficSources: React.FC = () => {
+  const [days, setDays] = React.useState(30)
+  const { data, isLoading, isError } = useQuery({
+    queryKey: ['admin', 'traffic-sources', days],
+    queryFn: () => adminApi.getTrafficSources(days),
+    refetchInterval: 60000,
+  })
+  const name = (r: { source: string; paid: boolean }) => (r.paid ? `${r.source} (ads)` : r.source)
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-semibold text-foreground flex items-center gap-2">
+            <Compass size={18} /> Where visitors come from
+          </h2>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Counting since {sinceLabel(data?.trackedSince ?? null)}. Customer sign-ups and paid orders go to the first place we
+            know that visitor came from. Browsers used by admins and known bots are left out.
+          </p>
+        </div>
+        <select
+          aria-label="Period"
+          value={days}
+          onChange={(e) => setDays(Number(e.target.value))}
+          className="rounded-md border border-border bg-card px-2 py-1 text-sm text-foreground"
+        >
+          <option value={7}>Last 7 days</option>
+          <option value={30}>Last 30 days</option>
+          <option value={90}>Last 90 days</option>
+          <option value={365}>Last 12 months</option>
+        </select>
+      </div>
+
+      {isLoading ? (
+        <div className="text-sm text-muted-foreground">Loading visitor sources…</div>
+      ) : isError || !data ? (
+        <div className="text-sm text-red-600">Failed to load visitor sources.</div>
+      ) : (
+        <>
+          <div className="bg-card rounded-lg border border-border overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="text-left text-xs text-muted-foreground border-b border-border">
+                  <th className="px-5 py-2 font-medium">Source</th>
+                  <th className="px-3 py-2 font-medium text-right">Visits</th>
+                  <th className="px-3 py-2 font-medium text-right">Visitors</th>
+                  <th className="px-3 py-2 font-medium text-right">Viewed a model</th>
+                  <th className="px-3 py-2 font-medium text-right">Opened planner</th>
+                  <th className="px-3 py-2 font-medium text-right">Signed up</th>
+                  <th className="px-5 py-2 font-medium text-right">Paid orders</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {data.sources.length === 0 ? (
+                  <tr><td colSpan={7} className="px-5 py-6 text-muted-foreground">No visits recorded yet.</td></tr>
+                ) : (
+                  data.sources.map((r) => (
+                    <tr key={name(r)}>
+                      <td className="px-5 py-2 text-foreground">{name(r)}</td>
+                      {[r.visits, r.visitors, r.viewedModel, r.openedPlanner, r.signups].map((v, i) => (
+                        <td key={i} className="px-3 py-2 text-right text-foreground">{v.toLocaleString()}</td>
+                      ))}
+                      <td className="px-5 py-2 text-right font-medium text-foreground">{r.orders.toLocaleString()}</td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          {data.campaigns.length > 0 && (
+            <div className="bg-card rounded-lg border border-border">
+              <div className="px-5 py-3 border-b border-border">
+                <h3 className="font-semibold text-foreground">Tagged links</h3>
+                <p className="text-xs text-muted-foreground">Visits from links with utm_campaign on the end</p>
+              </div>
+              <div className="divide-y divide-border">
+                {data.campaigns.map((c) => (
+                  <div key={`${c.source}|${c.campaign}`} className="px-5 py-2.5 flex items-center justify-between gap-3 text-sm">
+                    <span className="min-w-0 truncate text-foreground">
+                      {c.campaign} <span className="text-muted-foreground">· {c.source}</span>
+                    </span>
+                    <span className="whitespace-nowrap text-foreground">{c.visits.toLocaleString()} {c.visits === 1 ? 'visit' : 'visits'}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </>
       )}
     </div>
@@ -320,6 +416,8 @@ const AdminDashboard: React.FC = () => {
           />
         )}
       </div>
+
+      <TrafficSources />
 
       <PlannerStats />
 
