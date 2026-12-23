@@ -90,7 +90,8 @@ function useIsPhone(): boolean {
 }
 
 // The hero video shows Canada House (both artists), then Old City (BlackSheepScenery only).
-// Seconds into the loop, halfway through each dissolve; keep in step with public/videos/hero-loop.mp4.
+// Seconds into the loop, halfway through each dissolve; keep in step with public/videos/hero-loop.mp4
+// and hero-loop-phone.mp4, which share the same timing.
 const OLD_CITY_FROM = 15.5
 const OLD_CITY_TO = 31.5
 
@@ -127,6 +128,20 @@ const HeroCredits: React.FC<{ oldCity: boolean }> = ({ oldCity }) => (
   </div>
 )
 
+/** Data saver on, or reduced motion set on the device. */
+function prefersStill(): boolean {
+  const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection
+  return connection?.saveData === true || window.matchMedia('(prefers-reduced-motion: reduce)').matches
+}
+
+/** React sets `muted` after the element exists, and phones only autoplay a video that is already muted. */
+function startMuted(video: HTMLVideoElement | null) {
+  if (!video) return
+  video.defaultMuted = true
+  video.muted = true
+  video.play().catch(() => {}) // Blocked (e.g. Low Power Mode): the poster stays up.
+}
+
 const Home: React.FC = () => {
   const isPhone = useIsPhone()
   const [oldCityOnScreen, setOldCityOnScreen] = React.useState(false)
@@ -149,20 +164,24 @@ const Home: React.FC = () => {
     <div className="mx-auto max-w-7xl px-4 py-10">
       <Seo title={HOME_TITLE} description={HOME_DESCRIPTION} path="/" />
       <section className="relative isolate overflow-hidden rounded-3xl border border-border px-6 py-20 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_24px_48px_-24px_rgba(15,23,42,0.12)] sm:px-12 sm:py-28">
-        {/* Phones get the still frame only: the video is decoration, and most phone
-            visitors arrive on mobile data from social posts. */}
-        {isPhone ? (
+        {/* Phones get their own small, upright cut, or just its still frame if the visitor
+            has asked for less data or less motion. */}
+        {isPhone && prefersStill() ? (
           <img
             className="absolute inset-0 -z-10 h-full w-full object-cover"
-            src="/videos/hero-poster.jpg"
+            src="/videos/hero-poster-phone.jpg"
             alt=""
             aria-hidden="true"
           />
         ) : (
           <video
-            className="absolute inset-0 -z-10 h-full w-full object-cover"
-            src="/videos/hero-loop.mp4"
-            poster="/videos/hero-poster.jpg"
+            // A new element per cut: changing src alone would not reload the video.
+            key={isPhone ? 'phone' : 'wide'}
+            ref={startMuted}
+            // The hidden button is the play icon iPhones draw when Low Power Mode blocks autoplay.
+            className="absolute inset-0 -z-10 h-full w-full object-cover [&::-webkit-media-controls-start-playback-button]:hidden!"
+            src={isPhone ? '/videos/hero-loop-phone.mp4' : '/videos/hero-loop.mp4'}
+            poster={isPhone ? '/videos/hero-poster-phone.jpg' : '/videos/hero-poster.jpg'}
             autoPlay
             muted
             loop
@@ -215,8 +234,7 @@ const Home: React.FC = () => {
             )}
           </div>
         </div>
-        {/* Phones show the poster, which is always Canada House. */}
-        <HeroCredits oldCity={!isPhone && oldCityOnScreen} />
+        <HeroCredits oldCity={oldCityOnScreen} />
       </section>
 
       <section className="mt-10 grid gap-5 sm:grid-cols-3">
