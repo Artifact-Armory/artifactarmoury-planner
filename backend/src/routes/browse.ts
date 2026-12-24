@@ -10,6 +10,7 @@ import { asyncHandler } from '../middleware/error';
 import { ValidationError } from '../middleware/error';
 import { parseTermsParam, facetConditions, searchKeywords, keywordSearchSql } from '../services/facetFilter';
 import { logSearch } from '../services/analytics';
+import { countUnlessAdmin } from '../services/adminVisits';
 import { annotateModelsWithSales, effectiveModelPriceSql } from '../services/sales';
 
 const router = Router();
@@ -141,7 +142,8 @@ router.get('/',
     // Log the search (first page only, to avoid double-counting pagination). The
     // result count powers zero-result-gap analytics.
     if (search && typeof search === 'string' && search.trim() && Number(page) === 1) {
-      logSearch(search.trim(), totalCount, { userId: (req as any).userId ?? null });
+      void countUnlessAdmin(req, () =>
+        logSearch(search.trim(), totalCount, { userId: (req as any).userId ?? null }));
     }
 
     // Trailing params for the model query (after all filter params).

@@ -9,6 +9,7 @@ import { db } from '../db';
 import { optionalAuth, authenticate, requireArtist } from '../middleware/auth';
 import { asyncHandler } from '../middleware/error';
 import { logPlannerPlacement, logPlannerOpen, logVisit, sessionIdFrom } from '../services/analytics';
+import { countUnlessAdmin } from '../services/adminVisits';
 import { classifyVisit } from '../utils/trafficSource';
 import { isNonHumanRequest } from '../utils/botDetect';
 import { ensureRollupsFresh } from '../services/analyticsRollup';
@@ -43,10 +44,10 @@ router.post(
     }
     const m = await db.query('SELECT artist_id FROM models WHERE id = $1', [modelId]);
     if (m.rows.length > 0) {
-      logPlannerPlacement(modelId, m.rows[0].artist_id ?? null, {
+      void countUnlessAdmin(req, () => logPlannerPlacement(modelId, m.rows[0].artist_id ?? null, {
         userId: (req as any).userId ?? null,
         sessionId: typeof req.body?.sessionId === 'string' ? req.body.sessionId.slice(0, 64) : null,
-      });
+      }));
     }
     res.status(204).end();
   }),
@@ -61,10 +62,10 @@ router.post(
   optionalAuth,
   asyncHandler(async (req, res) => {
     const mode = typeof req.body?.mode === 'string' && PLANNER_MODES.has(req.body.mode) ? req.body.mode : 'new';
-    logPlannerOpen(mode, {
+    void countUnlessAdmin(req, () => logPlannerOpen(mode, {
       userId: (req as any).userId ?? null,
       sessionId: typeof req.body?.sessionId === 'string' ? req.body.sessionId.slice(0, 64) : null,
-    });
+    }));
     res.status(204).end();
   }),
 );
@@ -78,7 +79,7 @@ router.post(
     const sessionId = sessionIdFrom(req.get('x-session-id'));
     if (sessionId && !isNonHumanRequest(req)) {
       const b = req.body ?? {};
-      logVisit(
+      void countUnlessAdmin(req, () => logVisit(
         classifyVisit({
           referrerHost: b.referrerHost,
           utmSource: b.utmSource,
@@ -92,7 +93,7 @@ router.post(
           sessionId,
           tabId: typeof b.sessionId === 'string' ? b.sessionId.slice(0, 64) : null,
         },
-      );
+      ));
     }
     res.status(204).end();
   }),

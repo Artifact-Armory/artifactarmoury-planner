@@ -42,6 +42,7 @@ import { notifyFollowersOfRelease, notifyAdminsOfMeshOverride } from '../service
 import { maybeStartIntroOffer } from '../services/introCommission';
 import { isModerationLocked } from '../services/releases';
 import { logProductView, logWishlistAdd } from '../services/analytics';
+import { countUnlessAdmin } from '../services/adminVisits';
 import { TURNTABLE_FRAMES, TURNTABLE_COLS } from '../services/pieceRender';
 import { findGeometryDuplicate, safeDeleteObject } from '../services/modelIngest/process';
 import { createListingFromUpload, VALID_CATEGORIES, VALID_LICENSES, VALID_PRINTER_TYPES, MAX_EXTRA_PARTS, MAX_COMPONENTS, MAX_GALLERY_IMAGES, TYPE_FACET_BY_CLASS, parseTags, partNameFromFilename } from '../services/modelIngest/createListing';
@@ -1292,15 +1293,17 @@ router.get('/:id',
     }
 
     // Increment view count (async, don't wait) + log the view event for analytics.
-    // Crawlers, link-preview fetchers and our own page function aren't visitors.
+    // Crawlers, link-preview fetchers, our own page function and admins aren't visitors.
     if (model.status === 'published' && !isNonHumanRequest(req)) {
-      db.query('UPDATE models SET view_count = view_count + 1 WHERE id = $1', [id])
-        .catch(err => logger.error('Failed to increment view count', { error: err }));
-      const sessionId = req.get('x-session-id');
-      logProductView(id, model.artist_id, {
-        userId: (req as any).userId ?? null,
-        sessionId: sessionId && sessionId.length <= 64 ? sessionId : null,
-        source: typeof req.query.src === 'string' ? req.query.src : null,
+      void countUnlessAdmin(req, () => {
+        db.query('UPDATE models SET view_count = view_count + 1 WHERE id = $1', [id])
+          .catch(err => logger.error('Failed to increment view count', { error: err }));
+        const sessionId = req.get('x-session-id');
+        logProductView(id, model.artist_id, {
+          userId: (req as any).userId ?? null,
+          sessionId: sessionId && sessionId.length <= 64 ? sessionId : null,
+          source: typeof req.query.src === 'string' ? req.query.src : null,
+        });
       });
     }
 
@@ -2205,7 +2208,7 @@ router.post('/:id/favorite',
     );
     // Log the wishlist event only on a fresh add (not a duplicate).
     if ((ins.rowCount ?? 0) > 0) {
-      logWishlistAdd(id, ins.rows[0]?.artist_id ?? null, { userId });
+      void countUnlessAdmin(req, () => logWishlistAdd(id, ins.rows[0]?.artist_id ?? null, { userId }));
     }
     res.json({ favorited: true, favoriteCount: await favoriteCount(id) });
   })

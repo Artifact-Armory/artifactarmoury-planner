@@ -8,6 +8,7 @@ import { authenticate, optionalAuth, type AuthRequest } from '../middleware/auth
 import { buildWatermarkHeader, WATERMARK_ZERO_ORDER, type WatermarkPayload } from '../services/watermark'
 import { generateTerrainTiles, quoteTiles, type HeightField, type TileOptions, type TileQuote, type GeneratedTile } from '../services/terrainTiles'
 import { syncTableModels } from '../services/tableModels'
+import { countUnlessAdmin } from '../services/adminVisits'
 import { reconcileCollaborations, publishBlockers } from '../services/collaborations'
 import { isR2Enabled, uploadObject, deleteObject } from '../services/r2'
 import { tableThumbnailRateLimit } from '../middleware/security'
@@ -54,8 +55,10 @@ function canModifyTable(req: AuthRequest, ownerEmail: string): boolean {
  */
 function countTableView(req: AuthRequest, table: any) {
   if (!table.is_public || canModifyTable(req, table.user_email)) return
-  db.query('UPDATE user_tables SET view_count = COALESCE(view_count, 0) + 1 WHERE id = $1', [table.id])
-    .catch((error) => tablesLogger.error('Failed to count table view', { error, tableId: table.id }))
+  void countUnlessAdmin(req, () => {
+    db.query('UPDATE user_tables SET view_count = COALESCE(view_count, 0) + 1 WHERE id = $1', [table.id])
+      .catch((error) => tablesLogger.error('Failed to count table view', { error, tableId: table.id }))
+  })
 }
 
 function tableForViewer(req: AuthRequest, table: any) {
