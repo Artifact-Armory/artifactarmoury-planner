@@ -1,7 +1,7 @@
 import React from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { Compass, RefreshCcw, ShieldCheck } from 'lucide-react'
+import { Compass, Play, RefreshCcw, ShieldCheck } from 'lucide-react'
 import Spinner from '../components/ui/Spinner'
 import ModelGrid from '../components/models/ModelGrid'
 import SaleCarousel from '../components/models/SaleCarousel'
@@ -128,23 +128,33 @@ const HeroCredits: React.FC<{ oldCity: boolean }> = ({ oldCity }) => (
   </div>
 )
 
-/** Data saver on, or reduced motion set on the device. */
-function prefersStill(): boolean {
-  const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection
-  return connection?.saveData === true || window.matchMedia('(prefers-reduced-motion: reduce)').matches
-}
-
-/** React sets `muted` after the element exists, and phones only autoplay a video that is already muted. */
-function startMuted(video: HTMLVideoElement | null) {
-  if (!video) return
-  video.defaultMuted = true
-  video.muted = true
-  video.play().catch(() => {}) // Blocked (e.g. Low Power Mode): the poster stays up.
-}
+const prefersLessMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
 const Home: React.FC = () => {
   const isPhone = useIsPhone()
   const [oldCityOnScreen, setOldCityOnScreen] = React.useState(false)
+  const heroVideo = React.useRef<HTMLVideoElement>(null)
+  // On a phone set to show less motion, the video waits for a tap on Play.
+  const heroWaits = isPhone && prefersLessMotion()
+  const [heroStopped, setHeroStopped] = React.useState(heroWaits)
+
+  const playHero = React.useCallback(() => {
+    const video = heroVideo.current
+    if (!video) return
+    // React sets `muted` after the element exists, and phones only autoplay a video that is already muted.
+    video.defaultMuted = true
+    video.muted = true
+    video.play().catch((error: DOMException) => {
+      // Blocked by the browser (e.g. Low Power Mode): the poster stays up and Play is offered.
+      if (error.name === 'NotAllowedError') setHeroStopped(true)
+    })
+  }, [])
+
+  React.useEffect(() => {
+    setHeroStopped(heroWaits)
+    if (!heroWaits) playHero()
+  }, [isPhone, heroWaits, playHero])
+
   const { data: trendingModels, isLoading: loadingTrending } = useQuery({
     queryKey: ['trending-models'],
     queryFn: () => browseApi.getTrendingModels(8),
@@ -164,36 +174,27 @@ const Home: React.FC = () => {
     <div className="mx-auto max-w-7xl px-4 py-10">
       <Seo title={HOME_TITLE} description={HOME_DESCRIPTION} path="/" />
       <section className="relative isolate overflow-hidden rounded-3xl border border-border px-6 py-20 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_24px_48px_-24px_rgba(15,23,42,0.12)] sm:px-12 sm:py-28">
-        {/* Phones get their own small, upright cut, or just its still frame if the visitor
-            has asked for less data or less motion. */}
-        {isPhone && prefersStill() ? (
-          <img
-            className="absolute inset-0 -z-10 h-full w-full object-cover"
-            src="/videos/hero-poster-phone.jpg"
-            alt=""
-            aria-hidden="true"
-          />
-        ) : (
-          <video
-            // A new element per cut: changing src alone would not reload the video.
-            key={isPhone ? 'phone' : 'wide'}
-            ref={startMuted}
-            // The hidden button is the play icon iPhones draw when Low Power Mode blocks autoplay.
-            className="absolute inset-0 -z-10 h-full w-full object-cover [&::-webkit-media-controls-start-playback-button]:hidden!"
-            src={isPhone ? '/videos/hero-loop-phone.mp4' : '/videos/hero-loop.mp4'}
-            poster={isPhone ? '/videos/hero-poster-phone.jpg' : '/videos/hero-poster.jpg'}
-            autoPlay
-            muted
-            loop
-            playsInline
-            preload="metadata"
-            aria-hidden="true"
-            onTimeUpdate={(e) => {
-              const t = e.currentTarget.currentTime
-              setOldCityOnScreen(t >= OLD_CITY_FROM && t < OLD_CITY_TO)
-            }}
-          />
-        )}
+        {/* Phones get their own small, upright cut. */}
+        <video
+          // A new element per cut: changing src alone would not reload the video.
+          key={isPhone ? 'phone' : 'wide'}
+          ref={heroVideo}
+          // The hidden button is the play icon iPhones draw when Low Power Mode blocks autoplay.
+          className="absolute inset-0 -z-10 h-full w-full object-cover [&::-webkit-media-controls-start-playback-button]:hidden!"
+          src={isPhone ? '/videos/hero-loop-phone.mp4' : '/videos/hero-loop.mp4'}
+          poster={isPhone ? '/videos/hero-poster-phone.jpg' : '/videos/hero-poster.jpg'}
+          autoPlay={!heroWaits}
+          muted
+          loop
+          playsInline
+          preload={heroWaits ? 'none' : 'metadata'}
+          aria-hidden="true"
+          onPlaying={(e) => setHeroStopped(e.currentTarget.paused)}
+          onTimeUpdate={(e) => {
+            const t = e.currentTarget.currentTime
+            setOldCityOnScreen(t >= OLD_CITY_FROM && t < OLD_CITY_TO)
+          }}
+        />
         <div className="absolute inset-0 -z-10 bg-gradient-to-t from-black/80 via-black/40 to-black/10" />
         <div className="max-w-3xl">
           {/* The hero's overlay gradient is lightest at the top, so the lockup gets
@@ -234,6 +235,16 @@ const Home: React.FC = () => {
             )}
           </div>
         </div>
+        {heroStopped && (
+          <button
+            type="button"
+            onClick={playHero}
+            className="absolute right-4 top-4 inline-flex min-h-11 items-center gap-2 rounded-full border border-white/40 bg-black/50 px-4 text-sm font-semibold text-white"
+          >
+            <Play size={16} aria-hidden="true" />
+            Play video
+          </button>
+        )}
         <HeroCredits oldCity={oldCityOnScreen} />
       </section>
 
