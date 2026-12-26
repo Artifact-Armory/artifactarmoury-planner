@@ -43,6 +43,7 @@ import { maybeStartIntroOffer } from '../services/introCommission';
 import { isModerationLocked } from '../services/releases';
 import { logProductView, logWishlistAdd } from '../services/analytics';
 import { countUnlessAdmin } from '../services/adminVisits';
+import { parseOptionsConfig, visibleOptions, queueMissingOptionPreviews } from '../services/modelOptions';
 import { TURNTABLE_FRAMES, TURNTABLE_COLS } from '../services/pieceRender';
 import { findGeometryDuplicate, safeDeleteObject } from '../services/modelIngest/process';
 import { createListingFromUpload, VALID_CATEGORIES, VALID_LICENSES, VALID_PRINTER_TYPES, MAX_EXTRA_PARTS, MAX_COMPONENTS, MAX_GALLERY_IMAGES, TYPE_FACET_BY_CLASS, parseTags, partNameFromFilename } from '../services/modelIngest/createListing';
@@ -726,6 +727,24 @@ router.patch('/:id/components/:groupIndex/name',
   })
 );
 
+// Mix-and-match options for the product page (services/modelOptions.ts). Send
+// `options: null` to switch them off.
+router.put('/:id/options',
+  authenticate,
+  requireArtist,
+  requireModelOwnership,
+  asyncHandler(async (req, res) => {
+    const { id } = req.params;
+    const { rows: parts } = await db.query('SELECT id FROM model_parts WHERE model_id = $1', [id]);
+    const config = parseOptionsConfig(req.body?.options ?? null, new Set(['primary', ...parts.map((p: any) => p.id)]));
+    await db.query('UPDATE models SET options_config = $1, updated_at = NOW() WHERE id = $2',
+      [config ? JSON.stringify(config) : null, id]);
+    const queued = config ? await queueMissingOptionPreviews(id, config) : 0;
+    logger.info('Listing options saved', { userId: (req as any).userId, modelId: id, groups: config?.groups.length ?? 0, queued });
+    res.json({ options: config, previewsQueued: queued });
+  })
+);
+
 // Remove one named component (every part sharing its group_index) from an
 // existing listing. group_index 0 is the listing's own primary component —
 // not removable here (that's the whole listing; use DELETE /:id instead).
@@ -1385,6 +1404,8 @@ router.get('/:id',
     // permanent, un-watermarked CDN link to the owner-tier full-fidelity GLB / clean
     // preview STL for every published model).
     const hasGlb = !!model.glb_file_path;
+    // The listing's own first file shows its separate preview model, not the print file.
+    const primaryHasPreview = !!model.display_stl_path;
     delete model.stl_file_path;
     delete model.glb_file_path;
     delete model.source_file_path;
@@ -1425,6 +1446,8 @@ router.get('/:id',
       turntable_path: p.turntable_path ?? null,
     }));
     delete model.turntable_key;
+    // Options may name files that have since been replaced or removed: drop those.
+    model.options_config = visibleOptions(model.options_config, new Set(['primary', ...parts.map((p: any) => p.id)]));
 
     // Extra PDF (084): name/size/public only — never the R2 key.
     const doc = (await db.query(
@@ -1436,6 +1459,7 @@ router.get('/:id',
       model: {
         ...model,
         has_glb: hasGlb,
+        primary_has_preview: primaryHasPreview,
         // How the spin-around sheets are laid out (services/pieceRender.ts).
         turntable_frames: TURNTABLE_FRAMES,
         turntable_cols: TURNTABLE_COLS,

@@ -1129,6 +1129,15 @@ const EditModel: React.FC = () => {
           </p>
 
           {(model.partCount ?? 1) > 1 && (
+            <p className="mt-3 text-sm text-muted-foreground">
+              Got different turrets, heads or versions in here?{' '}
+              <Link to={`/artist/models/${id}/options`} className="font-medium text-primary hover:underline">
+                {model.options ? 'Edit the options buyers can switch between' : 'Let buyers switch between them in 3D'}
+              </Link>
+            </p>
+          )}
+
+          {(model.partCount ?? 1) > 1 && (
           <div className="mt-4 space-y-4">
             {components.map((g) => (
               <div key={g.index} className="rounded-lg border border-border p-3">

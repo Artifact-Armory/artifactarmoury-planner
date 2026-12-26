@@ -231,6 +231,19 @@ export async function failJob(job: BakeJobRow, error: string): Promise<void> {
     `UPDATE proxy_bake_jobs SET status = 'failed', error = $2, updated_at = NOW() WHERE id = $1`,
     [job.id, msg],
   )
+  // A download-only part (067) is only ever baked so it can be shown as a product-page
+  // option (services/modelOptions.ts). The listing is already live and complete without
+  // it, so a failure is noted on the part and must never take the listing down.
+  if (job.part_id) {
+    const optional = await db.query(
+      `UPDATE model_parts SET processing_error = $2 WHERE id = $1 AND preview_skipped = true`,
+      [job.part_id, msg],
+    )
+    if ((optional.rowCount ?? 0) > 0) {
+      logger.warn('Option preview bake failed permanently', { jobId: job.id, modelId: job.model_id, partId: job.part_id, error: msg })
+      return
+    }
+  }
   if (job.part_id) {
     await db.query(
       `UPDATE model_parts SET processing_status = 'failed', processing_error = $2 WHERE id = $1`,
@@ -309,6 +322,10 @@ async function rollUpModelStatus(modelId: string): Promise<void> {
              AND later.part_id IS NOT DISTINCT FROM j.part_id
              AND later.status = 'succeeded'
              AND later.created_at > j.created_at
+        ) AND NOT EXISTS (
+          -- Option previews of download-only parts are extras (see failJob).
+          SELECT 1 FROM model_parts skipped
+           WHERE skipped.id = j.part_id AND skipped.preview_skipped = true
         ))                                                     AS failed,
         COUNT(*) FILTER (WHERE status = 'succeeded')          AS succeeded
        FROM proxy_bake_jobs j WHERE model_id = $1`,

@@ -72,6 +72,7 @@ import CreateBundle from './pages/artist/CreateBundle';
 import EditBundle from './pages/artist/EditBundle';
 import CreateModel from './pages/artist/CreateModel';
 import EditModel from './pages/artist/EditModel';
+import ArtistOptions from './pages/artist/ArtistOptions';
 import ArtistPromotions from './pages/artist/ArtistPromotions';
 import SalesDetail from './pages/artist/analytics/SalesDetail';
 import ProductsDetail from './pages/artist/analytics/ProductsDetail';
@@ -277,6 +278,7 @@ function App() {
               <Route path="models/new" element={<CreateModel />} />
               <Route path="models/bulk-edit" element={<BulkEditCatalogue />} />
               <Route path="models/:id/edit" element={<EditModel />} />
+              <Route path="models/:id/options" element={<ArtistOptions />} />
               <Route path="bundles" element={<ArtistBundles />} />
               <Route path="bundles/new" element={<CreateBundle />} />
               <Route path="bundles/:id/edit" element={<EditBundle />} />

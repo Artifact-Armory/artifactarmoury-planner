@@ -1,6 +1,7 @@
 import apiClient from '../client'
 import { ApiResponse, TerrainModel, ModelUploadRequest, Review, CreateReviewRequest, Pagination } from '../types'
 import { mapModelRecord, assetUrl } from '../transformers'
+import type { OptionsConfig } from '../../utils/modelOptions'
 
 const BASE_URL = '/api/models'
 
@@ -152,6 +153,12 @@ export const modelsApi = {
   /** Rename one named model (group) of a listing. */
   renameComponent: async (modelId: string, groupIndex: number, name: string): Promise<void> => {
     await apiClient.patch(`${BASE_URL}/${modelId}/components/${groupIndex}/name`, { name })
+  },
+
+  /** Save the product page's mix-and-match options; null switches them off. */
+  saveOptions: async (modelId: string, options: OptionsConfig | null): Promise<{ previewsQueued: number }> => {
+    const response = await apiClient.put(`${BASE_URL}/${modelId}/options`, { options })
+    return { previewsQueued: Number(response.data?.previewsQueued ?? 0) }
   },
 
   /** Add a new named model (one or more files) to an already-published listing. */

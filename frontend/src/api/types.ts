@@ -1,4 +1,5 @@
 // src/api/types.ts
+import type { OptionsConfig } from '../utils/modelOptions'
 
 export type AuthRole = 'customer' | 'artist' | 'admin'
 export type AccountStatus = 'active' | 'suspended' | 'banned'
@@ -180,6 +181,10 @@ export interface TerrainModel {
    * has drawn it.
    */
   turntable?: { url: string; frames: number; cols: number }
+  /** Mix-and-match options shown on the product page; null/undefined = none. */
+  options?: OptionsConfig | null
+  /** The listing's own 3D preview comes from a separate (usually assembled) file, not its print file. */
+  primaryHasPreview?: boolean
   parts?: Array<{
     id: string
     name?: string

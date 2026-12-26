@@ -205,6 +205,8 @@ export const mapModelRecord = (model: any): TerrainModel => ({
     const cols = Number(model.turntable_cols ?? model.turntableCols ?? 0)
     return url && frames > 1 && cols > 0 ? { url, frames, cols } : undefined
   })(),
+  options: model.options_config ?? model.options ?? null,
+  primaryHasPreview: Boolean(model.primary_has_preview ?? model.primaryHasPreview),
   parts: model.parts?.map((p: any) => ({
     id: p.id,
     name: p.name,

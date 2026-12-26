@@ -1371,6 +1371,21 @@ See `trailer/README.md`. Live-data caveats when it was built: every listing's ar
 "Tester Artist" (shown as the on-screen credit unless `displayOverrides` in content.json is
 filled in) and the "American military" thumbnail on the marketplace is a house image.
 
+## Mix-and-match options on the product page (built 2026-12-26, migration 092)
+An artist groups files already in a listing into choices ("Turret: short gun / long gun / none"); buyers switch
+between them on a 3D view ("Try the options" under the photo). Preview only: one price, one purchase, full ZIP.
+- **Data:** `models.options_config` JSONB `{base, groups, placement}`; ids are `model_parts.id` or `'primary'`.
+  Validated by `services/modelOptions.ts`, saved by `PUT /api/models/:id/options`. `GET /:id` drops options whose
+  files were replaced or removed.
+- **3D:** `components/options/OptionsViewer.tsx` loads the same protected preview GLBs as the planner. GLBs keep the
+  STL's own coordinates, so files exported in assembled position line up by themselves; others need a nudge
+  (`placement`, mm, applied after the listing's default tilt).
+- **Download-only files (`preview_skipped`)** have no GLB, so saving queues a bake for those used. They stay out of the
+  planner. If such a bake fails, only the part gets `processing_error`; the live listing is never failed (`failJob`,
+  `rollUpModelStatus` in `proxyBake/queue.ts`).
+- **Artist setup:** `/artist/models/:id/options` (`ArtistOptions.tsx`), linked from Edit model.
+- Tested against a local Postgres 16 with the live M3A1 Stuart previews. Not tested: a real worker bake of an option.
+
 ## Gotchas that have already bitten us
 - **Postgres string numerics:** `DECIMAL`/`NUMERIC`/`AVG()`/`COUNT()` come back as
   **strings**. Coerce with `Number()` before `.toFixed()` etc. (`transformers.ts`,

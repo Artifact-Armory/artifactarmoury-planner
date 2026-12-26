@@ -167,6 +167,8 @@ CREATE TABLE models (
     turntable_path VARCHAR(500),
     turntable_key VARCHAR(64),
     turntable_failed_at TIMESTAMPTZ,
+    -- Mix-and-match options on the product page (migration 092, services/modelOptions.ts).
+    options_config JSONB,
     -- Original upload format: 'stl' | 'obj' | '3mf'. For non-STL, source_file_path
     -- is the artist's original file (delivered to the buyer alongside the STL).
     source_format VARCHAR(10) NOT NULL DEFAULT 'stl',

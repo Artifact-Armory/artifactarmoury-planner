@@ -36,6 +36,10 @@ import { SITE_NAME } from '../config/brand'
 // three.js only loads when someone opens the 3D view.
 const Model3DViewer = React.lazy(() => import('../components/models/Model3DViewer'))
 import SpinViewer from '../components/models/SpinViewer'
+import OptionPicker from '../components/options/OptionPicker'
+import { optionParts, readyOptions, shownPartIds } from '../utils/modelOptions'
+
+const OptionsViewer = React.lazy(() => import('../components/options/OptionsViewer'))
 // The planner needs a tablet or bigger (see pages/Planner.tsx PLANNER_MIN_WIDTH).
 const PLANNER_MIN_WIDTH = 640
 
@@ -134,7 +138,11 @@ const ModelDetails: React.FC = () => {
   const [show3d, setShow3d] = React.useState(false)
   // Which piece the spin-around view is showing (index into `spins` below).
   const [spinIndex, setSpinIndex] = React.useState(0)
-  React.useEffect(() => { setActiveImage(null); setShow3d(false) }, [id])
+  // Mix-and-match options: which one is picked per group (null = none touched yet).
+  // Once set, the hero shows that build instead of a photo.
+  const [optionPicks, setOptionPicks] = React.useState<number[] | null>(null)
+  const showPhoto = (src: string | null) => { setActiveImage(src); setShow3d(false); setOptionPicks(null) }
+  React.useEffect(() => { showPhoto(null) }, [id])
   const [plannerFits, setPlannerFits] = React.useState(
     () => typeof window === 'undefined' || window.innerWidth >= PLANNER_MIN_WIDTH,
   )
@@ -356,6 +364,17 @@ const ModelDetails: React.FC = () => {
   const spin = spins[Math.min(spinIndex, spins.length - 1)]
   const has3d = spins.length > 0 || !!model.glbUrl
 
+  const files = optionParts(model)
+  const options = readyOptions(model.options, files)
+  const picks = options ? options.groups.map((g, i) => optionPicks?.[i] ?? g.defaultIndex) : []
+  const buildParts = options
+    ? shownPartIds(options, picks).flatMap((pid) => {
+        const f = files.find((p) => p.id === pid)
+        return f?.glbUrl ? [{ id: f.id, name: f.name, url: f.glbUrl }] : []
+      })
+    : []
+  const showBuild = !!options && optionPicks !== null
+
   return (
     <div className="mx-auto max-w-6xl px-4 py-10">
       <Seo
@@ -368,7 +387,18 @@ const ModelDetails: React.FC = () => {
         <div className="min-w-0 space-y-6">
           <div className="overflow-hidden rounded-2xl bg-card shadow-sm">
             <div className="relative h-80 w-full bg-muted sm:h-[28rem]">
-              {show3d && spin && model.turntable ? (
+              {showBuild && options ? (
+                <React.Suspense fallback={<div className="flex h-full w-full items-center justify-center text-sm text-muted-foreground">Loading 3D view…</div>}>
+                  <OptionsViewer
+                    key={model.id}
+                    name={model.name}
+                    parts={buildParts}
+                    placement={options.placement}
+                    pitchDeg={model.defaultPitchDeg ?? 0}
+                    rollDeg={model.defaultRollDeg ?? 0}
+                  />
+                </React.Suspense>
+              ) : show3d && spin && model.turntable ? (
                 <SpinViewer url={spin.url} frames={model.turntable.frames} cols={model.turntable.cols} name={spin.name} />
               ) : show3d && model.glbUrl ? (
                 <React.Suspense fallback={<div className="flex h-full w-full items-center justify-center text-sm text-muted-foreground">Loading 3D view…</div>}>
@@ -387,7 +417,7 @@ const ModelDetails: React.FC = () => {
                     .map((image) => image.imageUrl ?? image.imagePath)
                     .filter((src): src is string => !!src),
                 ]
-                if (show3d || gallery.length < 2) return null
+                if (show3d || showBuild || gallery.length < 2) return null
                 const current = Math.max(0, gallery.indexOf(model.thumbnailUrl ? activeImage : heroSrc))
                 const step = (delta: number) =>
                   setActiveImage(gallery[(current + delta + gallery.length) % gallery.length])
@@ -408,7 +438,32 @@ const ModelDetails: React.FC = () => {
                 )
               })()}
             </div>
-            {show3d && spins.length > 1 && (
+            {options && (
+              <section className="border-b border-border px-4 py-4" aria-label="Options">
+                <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                  <h2 className="text-base font-semibold text-foreground">Try the options</h2>
+                  <p className="text-xs text-muted-foreground">Every option is included in the price.</p>
+                </div>
+                <OptionPicker
+                  groups={options.groups}
+                  picks={picks}
+                  onPick={(gi, oi) => {
+                    setShow3d(false)
+                    setOptionPicks(picks.map((p, i) => (i === gi ? oi : p)))
+                  }}
+                />
+                {showBuild && (
+                  <div className="mt-3 space-y-1 text-xs text-muted-foreground">
+                    <p>Files in this build: {buildParts.map((p) => p.name).join(', ')}</p>
+                    <p>
+                      This preview is lower detail and carries our logo to protect the artist. The files you download are
+                      full detail, with no logo on the model.
+                    </p>
+                  </div>
+                )}
+              </section>
+            )}
+            {!showBuild && show3d && spins.length > 1 && (
               <div className="flex gap-2 overflow-x-auto border-b border-border px-4 py-2" aria-label="Pieces in this listing">
                 {spins.map((sp, i) => (
                   <button
@@ -432,10 +487,10 @@ const ModelDetails: React.FC = () => {
                   <Button
                     variant="outline"
                     size="sm"
-                    leftIcon={show3d ? <ImageIcon size={16} /> : <Box size={16} />}
-                    onClick={() => setShow3d((v) => !v)}
+                    leftIcon={show3d || showBuild ? <ImageIcon size={16} /> : <Box size={16} />}
+                    onClick={() => { setShow3d(!(show3d || showBuild)); setOptionPicks(null) }}
                   >
-                    {show3d ? 'Show photos' : 'View in 3D'}
+                    {show3d || showBuild ? 'Show photos' : 'View in 3D'}
                   </Button>
                 )}
                 {model.glbUrl && model.showInPlanner !== false && (plannerFits ? (
@@ -459,7 +514,7 @@ const ModelDetails: React.FC = () => {
                 {model.thumbnailUrl && (
                   <button
                     type="button"
-                    onClick={() => { setActiveImage(null); setShow3d(false) }}
+                    onClick={() => showPhoto(null)}
                     className={`h-20 w-20 shrink-0 overflow-hidden rounded-lg border-2 ${
                       !activeImage ? 'border-primary' : 'border-transparent'
                     }`}
@@ -473,7 +528,7 @@ const ModelDetails: React.FC = () => {
                     <button
                       key={image.id}
                       type="button"
-                      onClick={() => { if (src) { setActiveImage(src); setShow3d(false) } }}
+                      onClick={() => { if (src) showPhoto(src) }}
                       className={`h-20 w-20 shrink-0 overflow-hidden rounded-lg border-2 ${
                         (model.thumbnailUrl ? activeImage : heroSrc) === src ? 'border-primary' : 'border-transparent'
                       }`}
