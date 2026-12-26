@@ -59,3 +59,25 @@ export function shownPartIds(config: OptionsConfig, picks: number[]): string[] {
     ...config.groups.flatMap((g, i) => g.options[picks[i] ?? g.defaultIndex]?.partIds ?? []),
   ])]
 }
+
+/** Muted model-paint tones, one per choice, so swapped parts read apart from the rest. */
+const GROUP_COLOURS = ['#8f9b68', '#d0b581', '#7f9ab8', '#b87d5c', '#9a86a8', '#6fa095']
+const BASE_COLOUR = '#9ba1a8'
+const RUNNING_GEAR_COLOUR = '#4b4e53'
+
+/** Colour of each choice's parts in the 3D view; none when buyers only pick between whole versions. */
+export function groupColours(config: OptionsConfig): Array<string | undefined> {
+  if (!config.base.length && config.groups.length < 2) return [undefined]
+  return config.groups.map((_, i) => GROUP_COLOURS[i % GROUP_COLOURS.length])
+}
+
+/** Colour of one file in the 3D view. */
+export function partColour(config: OptionsConfig, part: { id: string; name: string }): string | undefined {
+  const gi = config.groups.findIndex((g) => g.options.some((o) => o.partIds.includes(part.id)))
+  if (/\b(tracks?|wheels?|tyres?|tires?)\b/i.test(part.name) && !/\b(hull|body|turret|assembl\w*|full)\b/i.test(part.name)) return RUNNING_GEAR_COLOUR
+  return gi >= 0 ? groupColours(config)[gi] : BASE_COLOUR
+}
+
+/** "Hull: With skirts · Turret: None" */
+export const buildSummary = (config: OptionsConfig, picks: number[]) =>
+  config.groups.map((g, i) => `${g.name}: ${g.options[picks[i] ?? g.defaultIndex]?.name ?? ''}`).join(' · ')

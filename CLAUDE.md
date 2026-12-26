@@ -1373,7 +1373,7 @@ filled in) and the "American military" thumbnail on the marketplace is a house i
 
 ## Mix-and-match options on the product page (built 2026-12-26, migration 092)
 An artist groups files already in a listing into choices ("Turret: short gun / long gun / none"); buyers switch
-between them on a 3D view ("Try the options" under the photo). Preview only: one price, one purchase, full ZIP.
+between them on a 3D view ("Build yours" under the photo). Preview only: one price, one purchase, full ZIP.
 - **Data:** `models.options_config` JSONB `{base, groups, placement}`; ids are `model_parts.id` or `'primary'`.
   Validated by `services/modelOptions.ts`, saved by `PUT /api/models/:id/options`. `GET /:id` drops options whose
   files were replaced or removed.
@@ -1383,6 +1383,8 @@ between them on a 3D view ("Try the options" under the photo). Preview only: one
 - **Download-only files (`preview_skipped`)** have no GLB, so saving queues a bake for those used. They stay out of the
   planner. If such a bake fails, only the part gets `processing_error`; the live listing is never failed (`failJob`,
   `rollUpModelStatus` in `proxyBake/queue.ts`).
+- **Look:** dark stand with shadows; each choice has its own colour (`groupColours`/`partColour` in `utils/modelOptions.ts`),
+  tracks and wheels are dark by file name. Keep the preview's normal map on the material: it holds the fine detail.
 - **Artist setup:** `/artist/models/:id/options` (`ArtistOptions.tsx`), linked from Edit model.
 - Tested against a local Postgres 16 with the live M3A1 Stuart previews. Not tested: a real worker bake of an option.
 

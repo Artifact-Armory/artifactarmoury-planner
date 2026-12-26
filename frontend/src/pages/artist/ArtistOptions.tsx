@@ -9,7 +9,7 @@ import Spinner from '../../components/ui/Spinner'
 import OptionPicker from '../../components/options/OptionPicker'
 import type { PartBox } from '../../components/options/OptionsViewer'
 import {
-  NO_PLACEMENT, optionParts, shownPartIds,
+  NO_PLACEMENT, buildSummary, groupColours, optionParts, partColour, shownPartIds,
   type OptionChoice, type OptionGroup, type OptionPart, type OptionPlacement, type OptionsConfig,
 } from '../../utils/modelOptions'
 
@@ -50,7 +50,7 @@ const FileList: React.FC<{
       value=""
       onChange={(e) => { if (e.target.value) onChange([...ids, e.target.value]) }}
       aria-label={addLabel}
-      className={`${field} max-w-full`}
+      className={ids.length ? 'h-7 w-28 rounded-md bg-transparent px-1 text-xs text-primary' : `${field} max-w-full`}
     >
       <option value="">{addLabel}</option>
       {files.filter((f) => !ids.includes(f.id)).map((f) => (
@@ -144,8 +144,13 @@ const ArtistOptions: React.FC = () => {
   if (!model) return <div className="flex min-h-[40vh] items-center justify-center"><Spinner size="lg" /></div>
 
   const shown = shownPartIds(config, picks).flatMap((pid) => files.filter((f) => f.id === pid))
-  const viewable = shown.filter((f) => f.glbUrl).map((f) => ({ id: f.id, url: f.glbUrl as string }))
+  const viewable = shown.filter((f) => f.glbUrl).map((f) => ({ id: f.id, url: f.glbUrl as string, colour: partColour(config, f) }))
   const moving = shown.find((f) => f.id === movingId)
+  const namedGroups = config.groups.map((g, i) => ({
+    ...g,
+    name: g.name || `Choice ${i + 1}`,
+    options: g.options.map((o, oi) => ({ ...o, name: o.name || `Option ${oi + 1}` })),
+  }))
   const at = (moving && config.placement[moving.id]) || NO_PLACEMENT
 
   /** Line a stray file up with the middle of the always-shown files, or rest it on their top. */
@@ -186,7 +191,7 @@ const ArtistOptions: React.FC = () => {
             <p className="mb-2 mt-1 text-sm text-muted-foreground">
               The part everything else attaches to, such as the hull. Leave it empty if you&apos;re offering whole versions.
             </p>
-            <FileList ids={config.base} files={files} addLabel="Add a file…" onChange={(base) => change({ ...config, base })} />
+            <FileList ids={config.base} files={files} addLabel={config.base.length ? '+ Add file' : 'Pick a file…'} onChange={(base) => change({ ...config, base })} />
           </section>
 
           {config.groups.map((g, gi) => (
@@ -245,7 +250,7 @@ const ArtistOptions: React.FC = () => {
                     <FileList
                       ids={o.partIds}
                       files={files}
-                      addLabel={o.partIds.length ? 'Add another file…' : 'Pick its file (or leave empty for none)…'}
+                      addLabel={o.partIds.length ? '+ Add file' : 'Pick its file (or leave empty for none)…'}
                       onChange={(partIds) => {
                         // An unnamed option takes its first file's name.
                         const first = files.find((f) => f.id === partIds[0])?.name.slice(0, 60)
@@ -299,6 +304,7 @@ const ArtistOptions: React.FC = () => {
                 <OptionsViewer
                   name={model.name}
                   parts={viewable}
+                  caption={namedGroups.length ? buildSummary({ ...config, groups: namedGroups }, picks) : undefined}
                   placement={config.placement}
                   pitchDeg={model.defaultPitchDeg ?? 0}
                   rollDeg={model.defaultRollDeg ?? 0}
@@ -324,11 +330,8 @@ const ArtistOptions: React.FC = () => {
           {config.groups.length > 0 && (
             <div className="mt-4">
               <OptionPicker
-                groups={config.groups.map((g, i) => ({
-                  ...g,
-                  name: g.name || `Choice ${i + 1}`,
-                  options: g.options.map((o, oi) => ({ ...o, name: o.name || `Option ${oi + 1}` })),
-                }))}
+                groups={namedGroups}
+                colours={groupColours(config)}
                 picks={picks}
                 onPick={show}
               />

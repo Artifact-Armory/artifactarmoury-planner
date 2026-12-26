@@ -4,6 +4,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js'
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import { tiltQuaternion } from '../../table-top-terrain-builder/src/core/orientation'
 import { NO_PLACEMENT, type OptionPlacement } from '../../utils/modelOptions'
 
@@ -13,7 +14,11 @@ export interface PartBox { min: [number, number, number]; max: [number, number, 
 interface Props {
   name: string
   /** Files to show together, in the position each was exported in. */
-  parts: Array<{ id: string; url: string }>
+  parts: Array<{ id: string; url: string; colour?: string }>
+  /** What is on show, e.g. "Turret: Long gun". */
+  caption?: string
+  /** Files the buyer looks likely to want next, fetched quietly. */
+  preload?: Array<{ id: string; url: string }>
   placement: Record<string, OptionPlacement>
   /** The listing's default tilt, so print-oriented files stand upright. */
   pitchDeg: number
@@ -24,10 +29,14 @@ interface Props {
   onBoxes?: (boxes: Record<string, PartBox>) => void
 }
 
-interface Loaded { pivot: THREE.Group; centre: THREE.Vector3; box: THREE.Box3 }
+interface Loaded { pivot: THREE.Group; centre: THREE.Vector3; box: THREE.Box3; materials: THREE.MeshStandardMaterial[]; arrivedAt: number }
 
-const CLAY = 0xb8bcc4
-const MOVING = 0xe0a458
+const CLAY = '#b4b8bd'
+const MOVING = '#e0a458'
+/** How long a newly picked part takes to settle into place. */
+const ARRIVE_MS = 420
+/** Seconds for the one slow turn that shows the buyer it moves. */
+const INTRO_SECONDS = 14
 
 /**
  * Shows several of a listing's files as one model and swaps files in and out.
@@ -35,13 +44,14 @@ const MOVING = 0xe0a458
  * option is instant. While a new one loads, the last complete build stays up.
  * Lazy-loaded, so three.js is only fetched when someone uses the options.
  */
-export default function OptionsViewer({ name, parts, placement, pitchDeg, rollDeg, movingId, onMove, onBoxes }: Props) {
+export default function OptionsViewer({ name, parts, caption, preload, placement, pitchDeg, rollDeg, movingId, onMove, onBoxes }: Props) {
   const mountRef = React.useRef<HTMLDivElement>(null)
   const apiRef = React.useRef<{ sync: () => void } | null>(null)
   const [loading, setLoading] = React.useState(true)
   const [failed, setFailed] = React.useState(false)
-  const latest = React.useRef({ parts, placement, movingId, onMove, onBoxes })
-  latest.current = { parts, placement, movingId, onMove, onBoxes }
+  const [touched, setTouched] = React.useState(false)
+  const latest = React.useRef({ parts, preload, placement, movingId, onMove, onBoxes })
+  latest.current = { parts, preload, placement, movingId, onMove, onBoxes }
 
   React.useEffect(() => {
     const mount = mountRef.current
@@ -53,22 +63,48 @@ export default function OptionsViewer({ name, parts, placement, pitchDeg, rollDe
     renderer.setSize(mount.clientWidth, mount.clientHeight)
     mount.appendChild(renderer.domElement)
 
+    renderer.toneMapping = THREE.ACESFilmicToneMapping
+    renderer.shadowMap.enabled = true
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap
+    // The lights stand still, so turning the camera never needs new shadows.
+    renderer.shadowMap.autoUpdate = false
+
+    const calm = !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    const editing = !!latest.current.onMove
+
     const scene = new THREE.Scene()
-    const camera = new THREE.PerspectiveCamera(35, mount.clientWidth / Math.max(1, mount.clientHeight), 0.1, 10000)
-    camera.position.set(0.6, 0.45, 0.65)
-    scene.add(new THREE.HemisphereLight(0xffffff, 0x6b707a, 0.8))
-    const key = new THREE.DirectionalLight(0xffffff, 2)
-    key.position.set(2, 3, 2)
-    scene.add(key)
-    const rim = new THREE.DirectionalLight(0xffffff, 0.5)
-    rim.position.set(-2, 1.5, -2)
-    scene.add(rim)
+    const pmrem = new THREE.PMREMGenerator(renderer)
+    const studio = pmrem.fromScene(new RoomEnvironment(renderer), 0.04)
+    pmrem.dispose()
+    scene.environment = studio.texture
+    const camera = new THREE.PerspectiveCamera(30, mount.clientWidth / Math.max(1, mount.clientHeight), 0.1, 10000)
+    camera.position.set(0.75, 0.5, 0.75)
+    const key = new THREE.DirectionalLight(0xfff4e6, 2.1)
+    key.castShadow = true
+    key.shadow.mapSize.set(2048, 2048)
+    key.shadow.radius = 3
+    const rim = new THREE.DirectionalLight(0xbcd2ff, 1.1)
+    scene.add(key, key.target, rim, rim.target)
+
+    const stand = new THREE.Mesh(
+      new THREE.CylinderGeometry(1, 1.015, 1, 96),
+      new THREE.MeshStandardMaterial({ color: '#5a5f67', roughness: 0.9, envMapIntensity: 0.3 }),
+    )
+    stand.receiveShadow = true
+    stand.visible = false
+    scene.add(stand)
 
     // Draw only when something changed: the page stays open while people read.
     let queued = 0
+    let lastDraw = 0
     const draw = () => {
       queued = 0
-      if (controls.update()) requestDraw()
+      // Timed, so the opening turn runs at the same speed on every screen.
+      const now = performance.now()
+      const dt = Math.min(0.1, (now - lastDraw) / 1000)
+      lastDraw = now
+      if (settle()) requestDraw()
+      if ((controls as unknown as { update: (dt: number) => boolean }).update(dt) || controls.autoRotate) requestDraw()
       renderer.render(scene, camera)
     }
     const requestDraw = () => { if (!queued && !disposed) queued = requestAnimationFrame(draw) }
@@ -76,7 +112,13 @@ export default function OptionsViewer({ name, parts, placement, pitchDeg, rollDe
     const controls = new OrbitControls(camera, renderer.domElement)
     controls.enableDamping = true
     controls.enablePan = false
+    controls.maxPolarAngle = Math.PI * 0.53
+    controls.autoRotateSpeed = 60 / INTRO_SECONDS
+    // Sideways swipes turn the model; up and down still scrolls the page on a phone.
+    if (!editing) renderer.domElement.style.touchAction = 'pan-y'
     controls.addEventListener('change', requestDraw)
+    controls.addEventListener('start', () => { controls.autoRotate = false; setTouched(true) })
+    let introTimer = 0
 
     const mover = new TransformControls(camera, renderer.domElement)
     mover.setSpace('world')
@@ -102,7 +144,7 @@ export default function OptionsViewer({ name, parts, placement, pitchDeg, rollDe
 
     const dispose = (root: THREE.Object3D) => root.traverse((o) => {
       const mesh = o as THREE.Mesh
-      if (mesh.isMesh) { mesh.geometry.dispose(); (mesh.material as THREE.Material).dispose() }
+      if (mesh.isMesh) { mesh.geometry.dispose(); const mat = mesh.material as THREE.MeshStandardMaterial; mat.normalMap?.dispose(); mat.dispose() }
     })
 
     const place = (id: string) => {
@@ -114,11 +156,29 @@ export default function OptionsViewer({ name, parts, placement, pitchDeg, rollDe
       l.pivot.rotation.y = THREE.MathUtils.degToRad(at.turn)
     }
 
+    /** Lower newly picked parts into place with a brief glow. True while any is still moving. */
+    const settle = () => {
+      let busy = false
+      for (const [id, l] of loaded) {
+        if (!l.arrivedAt) continue
+        const t = Math.min(1, (performance.now() - l.arrivedAt) / ARRIVE_MS)
+        const left = (1 - t) ** 3
+        place(id)
+        l.pivot.position.y += framedRadius * 0.12 * left
+        for (const m of l.materials) m.emissiveIntensity = 0.35 * left
+        if (t < 1) busy = true
+        else l.arrivedAt = 0
+        renderer.shadowMap.needsUpdate = true
+      }
+      return busy
+    }
+
     mover.addEventListener('objectChange', () => {
       const id = latest.current.movingId
       const l = id ? loaded.get(id) : undefined
       if (!id || !l) return
       const round = (n: number) => Math.round(n * 10) / 10
+      renderer.shadowMap.needsUpdate = true
       latest.current.onMove?.(id, {
         x: round(l.pivot.position.x - l.centre.x),
         y: round(l.pivot.position.y - l.centre.y),
@@ -135,19 +195,45 @@ export default function OptionsViewer({ name, parts, placement, pitchDeg, rollDe
         if (l) { l.pivot.updateMatrixWorld(true); box.expandByObject(l.pivot) }
       }
       if (box.isEmpty()) return
-      const radius = Math.max(box.getSize(new THREE.Vector3()).length() / 2, 1e-3)
+      const size = box.getSize(new THREE.Vector3())
+      const centre = box.getCenter(new THREE.Vector3())
+      const radius = Math.max(size.length() / 2, 1e-3)
+
+      // The stand and lights follow every build, so it always sits on something.
+      const across = Math.max(Math.hypot(size.x, size.z) / 2, 1e-3)
+      const thick = radius * 0.05
+      stand.scale.set(across * 1.06, thick, across * 1.06)
+      stand.position.set(centre.x, box.min.y - thick / 2, centre.z)
+      stand.visible = true
+      key.target.position.copy(centre)
+      key.position.copy(centre).add(new THREE.Vector3(-0.75, 1.05, 0.5).multiplyScalar(radius * 2.5))
+      rim.target.position.copy(centre)
+      rim.position.copy(centre).add(new THREE.Vector3(1, 0.6, -0.8).multiplyScalar(radius * 2))
+      const cam = key.shadow.camera
+      cam.left = cam.bottom = -radius * 1.25
+      cam.right = cam.top = radius * 1.25
+      cam.near = radius * 0.5
+      cam.far = radius * 6
+      cam.updateProjectionMatrix()
+      key.shadow.normalBias = radius * 0.004
+      renderer.shadowMap.needsUpdate = true
+
       if (framedRadius && radius <= framedRadius * 1.1 && radius >= framedRadius * 0.5) return
       framedRadius = radius
       const dir = camera.position.clone().sub(controls.target).normalize()
-      const half = THREE.MathUtils.degToRad(camera.fov / 2)
-      const dist = (radius / Math.sin(Math.min(half, Math.atan(Math.tan(half) * camera.aspect)))) * 1.02
-      box.getCenter(controls.target)
+      // Fit the drum the model sweeps as it turns, not a ball round it: vehicles are long and low.
+      const tilt = Math.asin(THREE.MathUtils.clamp(dir.y, -1, 1))
+      const tall = across * Math.sin(tilt) + (size.y / 2) * Math.cos(tilt)
+      const half = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))
+      const dist = Math.max(across / (half * camera.aspect), tall / half) * 1.12 + across * 0.55
+      controls.target.copy(centre)
+      controls.target.y -= size.y * 0.12
       camera.near = dist / 100
       camera.far = dist * 20
       camera.position.copy(controls.target).addScaledVector(dir, dist)
       camera.updateProjectionMatrix()
       controls.minDistance = dist * 0.25
-      controls.maxDistance = dist * 3
+      controls.maxDistance = dist * 2
     }
 
     const load = (id: string, url: string) => {
@@ -156,11 +242,28 @@ export default function OptionsViewer({ name, parts, placement, pitchDeg, rollDe
         inFlight.delete(id)
         if (disposed) { dispose(gltf.scene); return }
         const upright = new THREE.Group()
+        const materials: THREE.MeshStandardMaterial[] = []
         tiltQuaternion(pitchDeg, rollDeg, upright.quaternion)
         gltf.scene.traverse((o) => {
           const mesh = o as THREE.Mesh
-          // Both sides, because previews have their hidden faces cut away and would show daylight through.
-          if (mesh.isMesh) mesh.material = new THREE.MeshStandardMaterial({ color: CLAY, roughness: 0.75, metalness: 0.05, side: THREE.DoubleSide })
+          if (!mesh.isMesh) return
+          // Previews carry the fine detail in a normal map, so that has to come across.
+          const from = mesh.material as THREE.MeshStandardMaterial
+          const material = new THREE.MeshStandardMaterial({
+            color: CLAY,
+            normalMap: from.normalMap ?? null,
+            roughness: 0.62,
+            metalness: 0.08,
+            envMapIntensity: 0.32,
+            emissive: '#ffffff',
+            emissiveIntensity: 0,
+            // Both sides, because previews have their hidden faces cut away and would show daylight through.
+            side: THREE.DoubleSide,
+          })
+          if (from.normalMap) material.normalScale.copy(from.normalScale)
+          mesh.material = material
+          mesh.castShadow = mesh.receiveShadow = true
+          materials.push(material)
         })
         upright.add(gltf.scene)
         upright.updateMatrixWorld(true)
@@ -171,7 +274,7 @@ export default function OptionsViewer({ name, parts, placement, pitchDeg, rollDe
         pivot.add(upright)
         pivot.visible = false
         scene.add(pivot)
-        loaded.set(id, { pivot, centre, box })
+        loaded.set(id, { pivot, centre, box, materials, arrivedAt: 0 })
         const boxes: Record<string, PartBox> = {}
         for (const [k, l] of loaded) {
           boxes[k] = { min: l.box.min.toArray() as PartBox['min'], max: l.box.max.toArray() as PartBox['max'] }
@@ -192,6 +295,7 @@ export default function OptionsViewer({ name, parts, placement, pitchDeg, rollDe
       const broken = wanted.some((p) => errors.has(p.id))
       setLoading(waiting)
       setFailed(!waiting && broken)
+      const before = shown
       if (!waiting) {
         shown = wanted.map((p) => p.id).filter((id) => loaded.has(id))
         // Not remembered, so picking the option again retries it.
@@ -200,16 +304,24 @@ export default function OptionsViewer({ name, parts, placement, pitchDeg, rollDe
       const moving = latest.current.movingId
       for (const [id, l] of loaded) {
         l.pivot.visible = shown.includes(id)
+        if (l.pivot.visible && before.length && !before.includes(id) && !calm) l.arrivedAt = performance.now()
         place(id)
-        l.pivot.traverse((o) => {
-          const mesh = o as THREE.Mesh
-          if (mesh.isMesh) (mesh.material as THREE.MeshStandardMaterial).color.setHex(id === moving ? MOVING : CLAY)
-        })
+        const colour = id === moving ? MOVING : wanted.find((p) => p.id === id)?.colour
+        if (colour || l.pivot.visible) for (const m of l.materials) m.color.set(colour ?? CLAY)
       }
       const target = moving && shown.includes(moving) ? loaded.get(moving) : undefined
       if (target) mover.attach(target.pivot)
       else mover.detach()
       if (!waiting && !mover.dragging) frame()
+      if (!waiting) {
+        if (shown.length && !before.length && !calm && !editing) {
+          controls.autoRotate = true
+          introTimer = window.setTimeout(() => { controls.autoRotate = false }, INTRO_SECONDS * 1000)
+        }
+        for (const p of latest.current.preload ?? []) {
+          if (!loaded.has(p.id) && !inFlight.has(p.id) && !errors.has(p.id)) load(p.id, p.url)
+        }
+      }
       requestDraw()
     }
     apiRef.current = { sync }
@@ -229,28 +341,49 @@ export default function OptionsViewer({ name, parts, placement, pitchDeg, rollDe
       disposed = true
       apiRef.current = null
       cancelAnimationFrame(queued)
+      window.clearTimeout(introTimer)
       ro.disconnect()
       mover.detach()
       mover.dispose()
       controls.dispose()
       draco.dispose()
       for (const l of loaded.values()) dispose(l.pivot)
+      stand.geometry.dispose()
+      ;(stand.material as THREE.Material).dispose()
+      studio.dispose()
       renderer.dispose()
       renderer.domElement.remove()
     }
   }, [pitchDeg, rollDeg])
 
-  const partsKey = parts.map((p) => `${p.id} ${p.url}`).join('|')
-  React.useEffect(() => { apiRef.current?.sync() }, [partsKey, placement, movingId])
+  const partsKey = parts.map((p) => `${p.id} ${p.url} ${p.colour ?? ''}`).join('|')
+  const preloadKey = (preload ?? []).map((p) => p.id).join('|')
+  React.useEffect(() => { apiRef.current?.sync() }, [partsKey, preloadKey, placement, movingId])
 
   return (
-    <div className="relative h-full w-full" role="img" aria-label={`3D view of ${name} with your chosen options`}>
-      <div ref={mountRef} className="h-full w-full touch-none" />
-      <span className="pointer-events-none absolute left-3 top-3 rounded-full bg-black/45 px-2.5 py-0.5 text-xs font-medium text-white">
-        {loading ? 'Loading…' : 'Drag to turn, pinch or scroll to zoom'}
+    <div
+      className="relative h-full w-full bg-[radial-gradient(circle_at_50%_38%,#4a5059_0%,#2a2e34_48%,#17191d_100%)]"
+      role="img"
+      aria-label={`3D view of ${name}${caption ? `, ${caption}` : ''}`}
+    >
+      <div ref={mountRef} className={`h-full w-full ${onMove ? 'touch-none' : ''}`} />
+      {caption && (
+        <p className="pointer-events-none absolute left-4 right-28 top-3.5 text-sm font-medium text-white/90">{caption}</p>
+      )}
+      {loading && (
+        <span className="pointer-events-none absolute right-4 top-3.5 flex items-center gap-2 text-xs text-white/80">
+          <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/30 border-t-white" /> Loading
+        </span>
+      )}
+      <span
+        className={`pointer-events-none absolute inset-x-0 bottom-3 text-center text-xs text-white/65 transition-opacity duration-300 ${
+          touched || loading ? 'opacity-0' : ''
+        }`}
+      >
+        Drag to turn it
       </span>
       {failed && (
-        <p className="absolute inset-x-3 top-10 rounded-md bg-black/70 px-3 py-1.5 text-xs text-white">
+        <p className="absolute inset-x-4 bottom-3 rounded-md bg-black/70 px-3 py-1.5 text-xs text-white">
           Part of this option couldn&apos;t load. Pick it again to retry.
         </p>
       )}

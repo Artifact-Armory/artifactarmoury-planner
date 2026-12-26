@@ -37,7 +37,7 @@ import { SITE_NAME } from '../config/brand'
 const Model3DViewer = React.lazy(() => import('../components/models/Model3DViewer'))
 import SpinViewer from '../components/models/SpinViewer'
 import OptionPicker from '../components/options/OptionPicker'
-import { optionParts, readyOptions, shownPartIds } from '../utils/modelOptions'
+import { buildSummary, groupColours, optionParts, partColour, readyOptions, shownPartIds } from '../utils/modelOptions'
 
 const OptionsViewer = React.lazy(() => import('../components/options/OptionsViewer'))
 // The planner needs a tablet or bigger (see pages/Planner.tsx PLANNER_MIN_WIDTH).
@@ -141,6 +141,8 @@ const ModelDetails: React.FC = () => {
   // Mix-and-match options: which one is picked per group (null = none touched yet).
   // Once set, the hero shows that build instead of a photo.
   const [optionPicks, setOptionPicks] = React.useState<number[] | null>(null)
+  // The option being pointed at, fetched early so the swap feels instant.
+  const [optionAim, setOptionAim] = React.useState<[number, number] | null>(null)
   const showPhoto = (src: string | null) => { setActiveImage(src); setShow3d(false); setOptionPicks(null) }
   React.useEffect(() => { showPhoto(null) }, [id])
   const [plannerFits, setPlannerFits] = React.useState(
@@ -370,9 +372,17 @@ const ModelDetails: React.FC = () => {
   const buildParts = options
     ? shownPartIds(options, picks).flatMap((pid) => {
         const f = files.find((p) => p.id === pid)
-        return f?.glbUrl ? [{ id: f.id, name: f.name, url: f.glbUrl }] : []
+        return f?.glbUrl ? [{ id: f.id, name: f.name, url: f.glbUrl, colour: partColour(options, f) }] : []
       })
     : []
+  const nextParts = (optionAim && options?.groups[optionAim[0]]?.options[optionAim[1]]?.partIds || []).flatMap((pid) => {
+    const f = files.find((p) => p.id === pid)
+    return f?.glbUrl ? [{ id: f.id, url: f.glbUrl }] : []
+  })
+  const changedOptions = !!options && picks.some((p, i) => p !== options.groups[i].defaultIndex)
+  // File names usually repeat the listing's own name; the buyer already knows it.
+  const shortName = (n: string) =>
+    n.toLowerCase().startsWith(model.name.toLowerCase()) ? n.slice(model.name.length).replace(/^[\s\-–:_]+/, '') || n : n
   const showBuild = !!options && optionPicks !== null
 
   return (
@@ -393,6 +403,8 @@ const ModelDetails: React.FC = () => {
                     key={model.id}
                     name={model.name}
                     parts={buildParts}
+                    caption={buildSummary(options, picks)}
+                    preload={nextParts}
                     placement={options.placement}
                     pitchDeg={model.defaultPitchDeg ?? 0}
                     rollDeg={model.defaultRollDeg ?? 0}
@@ -408,6 +420,15 @@ const ModelDetails: React.FC = () => {
                 <img src={heroSrc} alt={model.name} className="h-full w-full object-contain" />
               ) : (
                 <div className="flex h-full w-full items-center justify-center text-muted-foreground">No thumbnail available</div>
+              )}
+              {options && !showBuild && (
+                <button
+                  type="button"
+                  onClick={() => { setShow3d(false); setOptionPicks(picks) }}
+                  className="absolute bottom-3 left-3 z-10 inline-flex h-11 items-center gap-2 rounded-lg bg-black/75 px-4 text-sm font-medium text-white shadow-md transition hover:bg-black/90 focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                >
+                  <Box size={18} /> Build yours in 3D
+                </button>
               )}
               {(() => {
                 // Same order as the strip below: thumbnail (null) first, then each photo.
@@ -440,25 +461,38 @@ const ModelDetails: React.FC = () => {
             </div>
             {options && (
               <section className="border-b border-border px-4 py-4" aria-label="Options">
-                <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                  <h2 className="text-base font-semibold text-foreground">Try the options</h2>
-                  <p className="text-xs text-muted-foreground">Every option is included in the price.</p>
+                <div className="mb-4 flex items-start justify-between gap-4">
+                  <div>
+                    <h2 className="text-base font-semibold text-foreground">Build yours</h2>
+                    <p className="mt-0.5 text-sm text-muted-foreground">Swap the parts to see each version. You get them all for one price.</p>
+                  </div>
+                  {changedOptions && (
+                    <button type="button" onClick={() => setOptionPicks(options.groups.map((g) => g.defaultIndex))} className="min-h-6 shrink-0 text-sm text-primary hover:underline">
+                      Reset
+                    </button>
+                  )}
                 </div>
                 <OptionPicker
                   groups={options.groups}
                   picks={picks}
+                  colours={showBuild ? groupColours(options) : undefined}
+                  onAim={(gi, oi) => setOptionAim([gi, oi])}
                   onPick={(gi, oi) => {
                     setShow3d(false)
                     setOptionPicks(picks.map((p, i) => (i === gi ? oi : p)))
                   }}
                 />
                 {showBuild && (
-                  <div className="mt-3 space-y-1 text-xs text-muted-foreground">
-                    <p>Files in this build: {buildParts.map((p) => p.name).join(', ')}</p>
-                    <p>
-                      This preview is lower detail and carries our logo to protect the artist. The files you download are
-                      full detail, with no logo on the model.
-                    </p>
+                  <div className="mt-4 space-y-1.5 text-xs text-muted-foreground">
+                    <p>Colours only show which part is which. Your files are sharper than this preview, with no logo.</p>
+                    <details>
+                      <summary className="w-fit cursor-pointer py-1 hover:text-foreground">
+                        {buildParts.length === 1 ? '1 file' : `${buildParts.length} files`} to print for this build
+                      </summary>
+                      <ul className="mt-1 list-disc space-y-0.5 pl-5">
+                        {buildParts.map((p) => <li key={p.id}>{shortName(p.name)}</li>)}
+                      </ul>
+                    </details>
                   </div>
                 )}
               </section>
