@@ -1380,6 +1380,8 @@ between them on a 3D view ("Build yours" under the photo). Preview only: one pri
 - **3D:** `components/options/OptionsViewer.tsx` loads the same protected preview GLBs as the planner. GLBs keep the
   STL's own coordinates, so files exported in assembled position line up by themselves; others need a nudge
   (`placement`, mm, applied after the listing's default tilt).
+  On the setup page the artist clicks a part, drags it (slides flat), pulls an arrow (one way) or the white ring (turn);
+  `OptionsViewer` trims three.js's stock TransformControls handles (private `_gizmo`, so re-check it if three is upgraded).
 - **Download-only files (`preview_skipped`)** have no GLB, so saving queues a bake for those used. They stay out of the
   planner. If such a bake fails, only the part gets `processing_error`; the live listing is never failed (`failJob`,
   `rollUpModelStatus` in `proxyBake/queue.ts`).

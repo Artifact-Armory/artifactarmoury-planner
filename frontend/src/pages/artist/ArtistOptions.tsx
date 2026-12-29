@@ -220,7 +220,7 @@ const ArtistOptions: React.FC = () => {
         Show buyers every version of your model in 3D, and let them swap turrets, hatches or heads on the product
         page. It only changes what they see: the price stays the same and they still download every file.
       </p>
-      <TutorialVideo open={showVideo} onToggle={setShowVideo} name="variant-showcase-tutorial" length="90 second" />
+      <TutorialVideo open={showVideo} onToggle={setShowVideo} name="variant-showcase-tutorial" length="2 min" />
 
       <div className="mt-6 grid gap-8 lg:grid-cols-2">
         <div className="min-w-0 space-y-6">
@@ -367,6 +367,7 @@ const ArtistOptions: React.FC = () => {
                   rollDeg={model.defaultRollDeg ?? 0}
                   movingId={moving?.id ?? null}
                   onMove={setPlacement}
+                  onSelect={setMovingId}
                   onBoxes={onBoxes}
                 />
               </React.Suspense>
@@ -399,8 +400,8 @@ const ArtistOptions: React.FC = () => {
             <div className="mt-6 rounded-lg border border-border p-4">
               <h3 className="text-sm font-semibold text-foreground">Part in the wrong place?</h3>
               <p className="mt-1 text-xs text-muted-foreground">
-                Files saved in their assembled position line up by themselves. For any that don&apos;t, pick the file and drag
-                its arrows, or type the distance.
+                Files saved in their assembled position line up by themselves. For any that don&apos;t, click the part in the
+                3D view and drag it into place. Drag an arrow to raise or lower it, or the ring to turn it.
               </p>
               <select
                 value={moving?.id ?? ''}
@@ -408,42 +409,41 @@ const ArtistOptions: React.FC = () => {
                 aria-label="File to move"
                 className={`${field} mt-3 w-full`}
               >
-                <option value="">Pick a file to move…</option>
+                <option value="">Or pick it from this list…</option>
                 {shown.filter((f) => f.glbUrl).map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
               </select>
-              {moving && (
-                <>
-                  <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
-                    {([['x', 'Left / right', 'mm'], ['y', 'Up / down', 'mm'], ['z', 'Back / forward', 'mm'], ['turn', 'Turn', '°']] as const).map(([k, label, unit]) => (
-                      <label key={k} className="text-xs text-muted-foreground">
-                        {label} ({unit})
-                        <input
-                          type="number"
-                          step={k === 'turn' ? 5 : 0.5}
-                          value={at[k]}
-                          onChange={(e) => setPlacement(moving.id, { ...at, [k]: Number(e.target.value) || 0 })}
-                          className={`${field} mt-1 w-full`}
-                        />
-                      </label>
-                    ))}
-                  </div>
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    {config.base.some((b) => b !== moving.id && boxes[b]) && (
-                      <>
-                        <Button type="button" variant="outline" size="sm" onClick={() => moveToModel(moving.id, 'middle')}>
-                          Bring it to the model
-                        </Button>
-                        <Button type="button" variant="outline" size="sm" onClick={() => moveToModel(moving.id, 'top')}>
-                          Sit it on top
-                        </Button>
-                      </>
-                    )}
-                    <Button type="button" variant="outline" size="sm" onClick={() => setPlacement(moving.id, NO_PLACEMENT)}>
-                      Reset position
-                    </Button>
-                  </div>
-                </>
-              )}
+              {/* Always here, only greyed out, so picking a part doesn't shift the 3D view under the pointer. */}
+              <fieldset disabled={!moving} className={moving ? '' : 'opacity-50'}>
+                <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                  {([['x', 'Left / right', 'mm'], ['y', 'Up / down', 'mm'], ['z', 'Back / forward', 'mm'], ['turn', 'Turn', '°']] as const).map(([k, label, unit]) => (
+                    <label key={k} className="text-xs text-muted-foreground">
+                      {label} ({unit})
+                      <input
+                        type="number"
+                        step={k === 'turn' ? 5 : 0.5}
+                        value={at[k]}
+                        onChange={(e) => moving && setPlacement(moving.id, { ...at, [k]: Number(e.target.value) || 0 })}
+                        className={`${field} mt-1 w-full`}
+                      />
+                    </label>
+                  ))}
+                </div>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {config.base.some((b) => b !== moving?.id && boxes[b]) && (
+                    <>
+                      <Button type="button" variant="outline" size="sm" onClick={() => moving && moveToModel(moving.id, 'middle')}>
+                        Bring it to the model
+                      </Button>
+                      <Button type="button" variant="outline" size="sm" onClick={() => moving && moveToModel(moving.id, 'top')}>
+                        Sit it on top
+                      </Button>
+                    </>
+                  )}
+                  <Button type="button" variant="outline" size="sm" onClick={() => moving && setPlacement(moving.id, NO_PLACEMENT)}>
+                    Reset position
+                  </Button>
+                </div>
+              </fieldset>
             </div>
           )}
         </div>

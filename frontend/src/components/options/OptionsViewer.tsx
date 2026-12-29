@@ -26,6 +26,8 @@ interface Props {
   /** Artist setup only: the file with drag arrows on it. */
   movingId?: string | null
   onMove?: (id: string, at: OptionPlacement) => void
+  /** Artist setup only: a part (or the empty space round them) was clicked. */
+  onSelect?: (id: string | null) => void
   onBoxes?: (boxes: Record<string, PartBox>) => void
 }
 
@@ -37,6 +39,10 @@ const MOVING = '#e0a458'
 const ARRIVE_MS = 420
 /** Seconds for the one slow turn that shows the buyer it moves. */
 const INTRO_SECONDS = 14
+/** Pointer travel (px) that still counts as a click. */
+const CLICK_SLOP = 5
+/** Hand-turned parts settle on a right angle when this close to one (degrees). */
+const SQUARE_UP = 3
 
 /**
  * Shows several of a listing's files as one model and swaps files in and out.
@@ -44,14 +50,14 @@ const INTRO_SECONDS = 14
  * option is instant. While a new one loads, the last complete build stays up.
  * Lazy-loaded, so three.js is only fetched when someone uses the options.
  */
-export default function OptionsViewer({ name, parts, caption, preload, placement, pitchDeg, rollDeg, movingId, onMove, onBoxes }: Props) {
+export default function OptionsViewer({ name, parts, caption, preload, placement, pitchDeg, rollDeg, movingId, onMove, onSelect, onBoxes }: Props) {
   const mountRef = React.useRef<HTMLDivElement>(null)
   const apiRef = React.useRef<{ sync: () => void } | null>(null)
   const [loading, setLoading] = React.useState(true)
   const [failed, setFailed] = React.useState(false)
   const [touched, setTouched] = React.useState(false)
-  const latest = React.useRef({ parts, preload, placement, movingId, onMove, onBoxes })
-  latest.current = { parts, preload, placement, movingId, onMove, onBoxes }
+  const latest = React.useRef({ parts, preload, placement, movingId, onMove, onSelect, onBoxes })
+  latest.current = { parts, preload, placement, movingId, onMove, onSelect, onBoxes }
 
   React.useEffect(() => {
     const mount = mountRef.current
@@ -120,11 +126,43 @@ export default function OptionsViewer({ name, parts, caption, preload, placement
     controls.addEventListener('start', () => { controls.autoRotate = false; setTouched(true) })
     let introTimer = 0
 
+    // Arrows to slide the picked part, and a ring round it to turn it.
     const mover = new TransformControls(camera, renderer.domElement)
     mover.setSpace('world')
-    mover.addEventListener('change', requestDraw)
-    mover.addEventListener('dragging-changed', (e: any) => { controls.enabled = !e.value })
-    scene.add(mover as unknown as THREE.Object3D)
+    // Keep one arrow each way, grabbed by its tip: the stock handles also cover the middle
+    // of the part, so dragging the part itself would have caught an arrow instead.
+    for (const set of ['gizmo', 'picker'] as const) {
+      const handles = (mover as any)._gizmo[set].translate as THREE.Object3D
+      const seen = new Set<string>()
+      for (const h of [...handles.children] as THREE.Mesh[]) {
+        const axis = new THREE.Vector3(+(h.name === 'X'), +(h.name === 'Y'), +(h.name === 'Z'))
+        h.geometry.computeBoundingBox()
+        const backwards = h.geometry.boundingBox!.max.dot(axis) < 0.1
+        if (h.name.length > 1 || backwards || (set === 'picker' && seen.has(h.name))) { handles.remove(h); h.geometry.dispose(); continue }
+        seen.add(h.name)
+        if (set === 'picker') {
+          h.geometry.dispose()
+          h.geometry = new THREE.SphereGeometry(0.13, 12, 8).translate(axis.x * 0.52, axis.y * 0.52, axis.z * 0.52)
+        }
+      }
+    }
+    const turner = new TransformControls(camera, renderer.domElement)
+    turner.setMode('rotate')
+    turner.setSpace('world')
+    turner.setSize(1.5)
+    Object.assign(turner, { showX: false, showZ: false, showE: false })
+    // White, so it doesn't read as part of the green up arrow.
+    for (const h of (turner as any)._gizmo.gizmo.rotate.children as THREE.Mesh[]) {
+      if (h.name === 'Y') (h.material as THREE.MeshBasicMaterial).color.set('#ffffff')
+    }
+    for (const [handles, other] of [[mover, turner], [turner, mover]]) {
+      handles.addEventListener('change', requestDraw)
+      handles.addEventListener('dragging-changed', (e: any) => {
+        controls.enabled = other.enabled = !e.value
+        if (!e.value) sync()
+      })
+      scene.add(handles as unknown as THREE.Object3D)
+    }
 
     const draco = new DRACOLoader()
     draco.setDecoderPath('/draco/')
@@ -153,7 +191,7 @@ export default function OptionsViewer({ name, parts, caption, preload, placement
       const at = latest.current.placement[id] ?? NO_PLACEMENT
       // Turning is about the file's own middle, so it spins on the spot.
       l.pivot.position.set(l.centre.x + at.x, l.centre.y + at.y, l.centre.z + at.z)
-      l.pivot.rotation.y = THREE.MathUtils.degToRad(at.turn)
+      l.pivot.rotation.set(0, THREE.MathUtils.degToRad(at.turn), 0)
     }
 
     /** Lower newly picked parts into place with a brief glow. True while any is still moving. */
@@ -173,19 +211,103 @@ export default function OptionsViewer({ name, parts, caption, preload, placement
       return busy
     }
 
-    mover.addEventListener('objectChange', () => {
+    /** Tell the page where the picked part has been put. */
+    const report = () => {
       const id = latest.current.movingId
       const l = id ? loaded.get(id) : undefined
       if (!id || !l) return
       const round = (n: number) => Math.round(n * 10) / 10
+      const q = l.pivot.quaternion
+      let turn = Math.round(THREE.MathUtils.radToDeg(2 * Math.atan2(q.y, q.w)))
+      const square = Math.round(turn / 90) * 90
+      if (turner.dragging && Math.abs(turn - square) <= SQUARE_UP) turn = square
+      // Keep to -179..180, so half a turn back is never shown as 270.
+      turn = 180 - ((((180 - turn) % 360) + 360) % 360)
       renderer.shadowMap.needsUpdate = true
       latest.current.onMove?.(id, {
         x: round(l.pivot.position.x - l.centre.x),
         y: round(l.pivot.position.y - l.centre.y),
         z: round(l.pivot.position.z - l.centre.z),
-        turn: latest.current.placement[id]?.turn ?? 0,
+        turn: turner.dragging ? turn : latest.current.placement[id]?.turn ?? 0,
       })
-    })
+    }
+    mover.addEventListener('objectChange', report)
+    turner.addEventListener('objectChange', report)
+
+    // Setup only: click a part to pick it, then drag the part itself to slide it.
+    const canvas = renderer.domElement
+    const ray = new THREE.Raycaster()
+    const aim = (e: PointerEvent) => {
+      const r = canvas.getBoundingClientRect()
+      ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2), camera)
+    }
+    const partUnder = (e: PointerEvent) => {
+      aim(e)
+      let best: { id: string; point: THREE.Vector3; distance: number } | null = null
+      for (const id of shown) {
+        const hit = ray.intersectObject(loaded.get(id)!.pivot, true)[0]
+        if (hit && (!best || hit.distance < best.distance)) best = { id, point: hit.point, distance: hit.distance }
+      }
+      return best
+    }
+    let press: { pointer: number; x: number; y: number; id: string | null; moved: boolean; grab: { plane: THREE.Plane; from: THREE.Vector3; start: THREE.Vector3 } | null } | null = null
+    let hoverTimer = 0
+    const onDown = (e: PointerEvent) => {
+      window.clearTimeout(hoverTimer)
+      // A second finger means pinch to zoom, never a click.
+      if (press) { press.moved = true; return }
+      // The arrows and ring listen first, so by now they have taken the press if it was theirs.
+      if (e.button !== 0 || mover.dragging || turner.dragging) return
+      const hit = partUnder(e)
+      press = { pointer: e.pointerId, x: e.clientX, y: e.clientY, id: hit?.id ?? null, moved: false, grab: null }
+      if (!hit || hit.id !== latest.current.movingId) return
+      // Slide along the ground, or up and across when looking from the side, where the ground is edge-on.
+      const facing = camera.getWorldDirection(new THREE.Vector3())
+      const normal = Math.abs(facing.y) > 0.2 ? new THREE.Vector3(0, 1, 0) : facing.setY(0).normalize()
+      press.grab = {
+        plane: new THREE.Plane().setFromNormalAndCoplanarPoint(normal, hit.point),
+        from: hit.point.clone(),
+        start: loaded.get(hit.id)!.pivot.position.clone(),
+      }
+      controls.enabled = false
+      canvas.style.cursor = 'grabbing'
+    }
+    const onDrag = (e: PointerEvent) => {
+      if (!press) {
+        // Checking every triangle is slow on big files, so only once the mouse rests.
+        window.clearTimeout(hoverTimer)
+        if (e.pointerType !== 'mouse' || e.buttons) return
+        hoverTimer = window.setTimeout(() => {
+          const id = mover.axis || turner.axis ? latest.current.movingId : partUnder(e)?.id
+          canvas.style.cursor = !id ? '' : id === latest.current.movingId ? 'grab' : 'pointer'
+        }, 40)
+        return
+      }
+      if (e.pointerId !== press.pointer) return
+      if (!press.moved && Math.hypot(e.clientX - press.x, e.clientY - press.y) < CLICK_SLOP) return
+      press.moved = true
+      const l = press.id ? loaded.get(press.id) : undefined
+      if (!press.grab || !l) return
+      aim(e)
+      const to = ray.ray.intersectPlane(press.grab.plane, new THREE.Vector3())
+      // Near the horizon a tiny movement would throw the part miles away.
+      if (!to || to.distanceTo(press.grab.from) > framedRadius * 4) return
+      l.pivot.position.copy(press.grab.start).add(to.sub(press.grab.from))
+      report()
+    }
+    const onRelease = (e: PointerEvent) => {
+      if (!press || e.pointerId !== press.pointer) return
+      const { id, moved, grab } = press
+      press = null
+      if (grab) { controls.enabled = true; canvas.style.cursor = 'grab'; sync() }
+      if (!moved && e.type === 'pointerup') latest.current.onSelect?.(id)
+    }
+    if (editing) {
+      canvas.addEventListener('pointerdown', onDown)
+      canvas.addEventListener('pointermove', onDrag)
+      canvas.addEventListener('pointerup', onRelease)
+      canvas.addEventListener('pointercancel', onRelease)
+    }
 
     /** Fit the camera when a build first appears, or when it outgrows the view. */
     const frame = () => {
@@ -310,9 +432,11 @@ export default function OptionsViewer({ name, parts, caption, preload, placement
         if (colour || l.pivot.visible) for (const m of l.materials) m.color.set(colour ?? CLAY)
       }
       const target = moving && shown.includes(moving) ? loaded.get(moving) : undefined
-      if (target) mover.attach(target.pivot)
-      else mover.detach()
-      if (!waiting && !mover.dragging) frame()
+      for (const handles of [mover, turner]) {
+        if (!target) handles.detach()
+        else if (handles.object !== target.pivot) handles.attach(target.pivot)
+      }
+      if (!waiting && !mover.dragging && !turner.dragging && !press?.grab) frame()
       if (!waiting) {
         if (shown.length && !before.length && !calm && !editing) {
           controls.autoRotate = true
@@ -342,9 +466,9 @@ export default function OptionsViewer({ name, parts, caption, preload, placement
       apiRef.current = null
       cancelAnimationFrame(queued)
       window.clearTimeout(introTimer)
+      window.clearTimeout(hoverTimer)
       ro.disconnect()
-      mover.detach()
-      mover.dispose()
+      for (const handles of [mover, turner]) { handles.detach(); handles.dispose() }
       controls.dispose()
       draco.dispose()
       for (const l of loaded.values()) dispose(l.pivot)
@@ -377,10 +501,12 @@ export default function OptionsViewer({ name, parts, caption, preload, placement
       )}
       <span
         className={`pointer-events-none absolute inset-x-0 bottom-3 text-center text-xs text-white/65 transition-opacity duration-300 ${
-          touched || loading ? 'opacity-0' : ''
+          loading || (touched && !onMove) ? 'opacity-0' : ''
         }`}
       >
-        Drag to turn it
+        {!onMove ? 'Drag to turn it'
+          : movingId ? 'Drag the part to slide it, an arrow to move it one way, or the ring to turn it'
+          : 'Click a part to move it, or drag to look round'}
       </span>
       {failed && (
         <p className="absolute inset-x-4 bottom-3 rounded-md bg-black/70 px-3 py-1.5 text-xs text-white">
