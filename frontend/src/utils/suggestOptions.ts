@@ -85,7 +85,7 @@ function labels(names: string[], listing: string): string[] {
   return words.map((w) => {
     const own = w.filter((x) => !words.every((o) => has(o, x)) && !noise(x))
     const short = own.filter((x) => !has(known, x) && !KINDS.some(([, re]) => re.test(x.toLowerCase())))
-    return capital((short.length ? short : own).join(' ')) || 'Standard'
+    return capital((short.some((x) => !/^(with|without|no)$/i.test(x)) ? short : own).join(' ')) || 'Standard'
   })
 }
 
@@ -119,9 +119,14 @@ export function suggestOptions(files: OptionPart[], listing = ''): Suggestion {
   if (files.some((f) => /turret.*\b(no|without) hatch/i.test(f.name))) {
     all = all.filter((r) => r.kinds.length !== 1 || r.kinds[0] !== 'Hatch' || skip(r))
   }
+  // Every version also comes ready assembled ("folded", "unfolded"): swap those, so nothing needs lining up.
+  const wholes = all.filter((r) => r.whole && !r.crew)
+  const versions = wholes.length > 1 && !all.some((r) => r.kinds.includes('Turret'))
+    && all.some((r) => r.kinds.includes('Hull')) && wholes.length >= all.filter((r) => !r.whole && r.kinds.includes('Hull')).length
+  if (versions) all = all.filter((r) => wholes.includes(r) || r.crew || skip(r))
   // The assembled file is only needed when there is nothing to build it from.
   const buildable = all.some((r) => r.kinds.includes('Hull')) && all.some((r) => r.kinds.includes('Turret') || r.crew)
-  if (buildable) all = all.filter((r) => !r.whole || skip(r))
+  if (buildable && !versions) all = all.filter((r) => !r.whole || skip(r))
 
   const base: string[] = []
   const groups: OptionGroup[] = []
@@ -129,7 +134,7 @@ export function suggestOptions(files: OptionPart[], listing = ''): Suggestion {
   let muddled = false
   const slots = new Map<string, Read[]>()
   for (const r of all) {
-    const key = r.crew ? capital(r.crew) : r.kinds.length ? (r.kinds.includes('Hull') ? 'Hull' : r.kinds.includes('Turret') ? 'Turret' : r.kinds[0]) : ''
+    const key = versions && wholes.includes(r) ? 'Version' : r.crew ? capital(r.crew) : r.kinds.length ? (r.kinds.includes('Hull') ? 'Hull' : r.kinds.includes('Turret') ? 'Turret' : r.kinds[0]) : ''
     if (!key) { unsure.push(r.file.id); continue }
     slots.set(key, [...(slots.get(key) ?? []), r])
   }
@@ -139,16 +144,22 @@ export function suggestOptions(files: OptionPart[], listing = ''): Suggestion {
     if (pieces && new Set(list.map((r) => r.piece ?? r.text)).size < list.length) muddled = true
     if (list.length === 1 || pieces) { base.push(...list.map((r) => r.file.id)); continue }
     const text = labels(list.map((r) => r.file.name), listing)
+    // "Gunner 1" and "gunner 2" are one crew, not a choice between them.
+    if (list.every((r) => r.crew) && text.every((t) => /^\d+$/.test(t))) {
+      groups.push({ name: 'Crew', defaultIndex: 0, options: [{ name: 'With crew', partIds: list.map((r) => r.file.id) }, { name: 'No crew', partIds: [] }] })
+      continue
+    }
     if (new Set(text).size < text.length) muddled = true
     // The plainest name is what the buyer sees first.
     const defaultIndex = text.includes('Standard')
       ? text.indexOf('Standard')
+      : name === 'Version' ? 0
       : text.reduce((best, t, i) => (t.length < text[best].length ? i : best), 0)
     groups.push({ name, defaultIndex, options: list.map((r, i) => ({ name: text[i].slice(0, 60), partIds: [r.file.id] })) })
   }
   // Nothing holds the choices together: loose figures or scenery, not a kit.
   // Better to ask than to show a wrong build.
-  if (muddled || (!slots.has('Hull') && !slots.has('Walls'))) return { ...empty, unsure: all.map((r) => r.file.id) }
+  if (muddled || (!versions && !slots.has('Hull') && !slots.has('Walls'))) return { ...empty, unsure: all.map((r) => r.file.id) }
   return { config: { base, groups, placement: {} }, skipped, unsure }
 }
 

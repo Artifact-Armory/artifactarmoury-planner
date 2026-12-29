@@ -1386,9 +1386,9 @@ between them on a 3D view ("Build yours" under the photo). Preview only: one pri
 - **Look:** dark stand with shadows; each choice has its own colour (`groupColours`/`partColour` in `utils/modelOptions.ts`),
   tracks and wheels are dark by file name. Keep the preview's normal map on the material: it holds the fine detail.
 - **Artist setup:** `/artist/models/:id/options` (`ArtistOptions.tsx`), linked from Edit model.
-- **"Set it up for me"** (`utils/suggestOptions.ts`): sorts files into always-shown parts and choices from their NAMES (plain rules,
+- **"Create model variant showcase"** button (`utils/suggestOptions.ts`): sorts files into always-shown parts and choices from their NAMES (plain rules,
   no AI service, no cost) and mirrors a stray left/right part from its partner by shape. It only pre-fills the form; the artist checks
-  and saves. It backs off (says it couldn't) on muddled names. Turrets and crew saved out of place are not positioned: two
+  and saves. Kits with no turret that ship ready-assembled versions swap those whole files; numbered crew become "With crew / No crew". It backs off (says it couldn't) on muddled names. Turrets and crew saved out of place are not positioned: two
   shape-matching methods put the Stuart's turret about 20 mm out.
 - Tested against a local Postgres 16 with the live M3A1 Stuart previews. Not tested: a real worker bake of an option.
 

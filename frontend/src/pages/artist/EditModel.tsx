@@ -1132,7 +1132,7 @@ const EditModel: React.FC = () => {
             <p className="mt-3 text-sm text-muted-foreground">
               Got different turrets, heads or versions in here?{' '}
               <Link to={`/artist/models/${id}/options`} className="font-medium text-primary hover:underline">
-                {model.options ? 'Edit the options buyers can switch between' : 'Let buyers switch between them in 3D'}
+                {model.options ? 'Edit your model variant showcase' : 'Create a model variant showcase'}
               </Link>
             </p>
           )}

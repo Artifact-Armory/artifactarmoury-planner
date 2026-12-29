@@ -213,10 +213,10 @@ const ArtistOptions: React.FC = () => {
       <Link to={`/artist/models/${id}/edit`} className="inline-flex items-center gap-1 text-sm text-primary hover:underline">
         <ArrowLeft size={14} /> Back to {model.name}
       </Link>
-      <h1 className="mt-3 text-2xl font-semibold text-foreground">Product page options</h1>
+      <h1 className="mt-3 text-2xl font-semibold text-foreground">Model variant showcase</h1>
       <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-        Let buyers swap turrets, hatches, heads or whole versions on a 3D view of your model. It only changes what
-        they see: the price stays the same and they still download every file.
+        Show buyers every version of your model in 3D, and let them swap turrets, hatches or heads on the product
+        page. It only changes what they see: the price stays the same and they still download every file.
       </p>
 
       <div className="mt-6 grid gap-8 lg:grid-cols-2">
@@ -224,10 +224,10 @@ const ArtistOptions: React.FC = () => {
           <section className="rounded-lg border border-border p-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <p className="min-w-0 flex-1 text-sm text-muted-foreground">
-                We can sort your files into choices from their names. Nothing goes live until you save.
+                We’ll read your file names and sort them into choices for you to check. Nothing goes live until you save.
               </p>
               <Button type="button" variant="outline" leftIcon={<Wand2 size={16} />} onClick={suggest} disabled={files.length < 2}>
-                Set it up for me
+                Create model variant showcase
               </Button>
             </div>
             {suggested && (
