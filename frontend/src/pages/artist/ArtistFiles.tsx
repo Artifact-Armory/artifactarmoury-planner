@@ -1,9 +1,10 @@
 import React from 'react'
 import { useNavigate } from 'react-router-dom'
-import { AlertCircle, Box, ChevronDown, ChevronUp, FolderUp, ImagePlus, Loader2, Merge, PlayCircle, Plus, Tag, Trash2, Upload, X } from 'lucide-react'
+import { AlertCircle, Box, ChevronDown, ChevronUp, FolderUp, ImagePlus, Loader2, Merge, Plus, Tag, Trash2, Upload, X } from 'lucide-react'
 import { filesApi, LibraryFile, LibraryModel } from '../../api/endpoints/files'
 import { uploadsApi } from '../../api/endpoints/uploads'
 import { expandZips, hasZip, zipSummary } from '../../utils/zipUnpack'
+import { TutorialVideo } from '../../components/artist/TutorialVideo'
 import LibraryTagsDialog, { tagNameMap } from '../../components/artist/LibraryTagsDialog'
 import { taxonomyApi, type TaxFacet } from '../../api/endpoints/taxonomy'
 import { flatSections, FlatSection, groupForUpload, guessPreview, imageFileToDataUrl, UploadGroup } from '../../utils/libraryUpload'
@@ -373,6 +374,8 @@ export default function ArtistFiles() {
       <TutorialVideo
         open={showVideo ?? (files !== null && models.length === 0)}
         onToggle={(o) => setShowVideo(o)}
+        name="my-files-tutorial"
+        length="2 min"
       />
 
       <div className="mt-6 flex flex-col sm:flex-row gap-2">
@@ -642,38 +645,6 @@ export default function ArtistFiles() {
     </div>
   )
 }
-
-/** The silent how-to video (ZIP → cards → tags → listing), with captions burnt in. */
-function TutorialVideo({ open, onToggle }: { open: boolean; onToggle: (open: boolean) => void }) {
-  return (
-    <div className="mt-4">
-      <button
-        type="button"
-        onClick={() => onToggle(!open)}
-        className="inline-flex items-center gap-2 text-sm font-medium text-primary transition-colors hover:underline underline-offset-4 focus-visible:outline-none focus-visible:underline"
-        aria-expanded={open}
-      >
-        <PlayCircle className="h-4 w-4" />
-        {open ? 'Hide the how-to video' : 'Watch how it works (2 min video)'}
-      </button>
-      {open && (
-        <div className="mt-2 max-w-3xl overflow-hidden rounded-sm border bg-black">
-          <video
-            className="block aspect-video w-full"
-            src="/videos/my-files-tutorial.mp4"
-            poster="/videos/my-files-tutorial.jpg"
-            controls
-            playsInline
-            preload="none"
-          >
-            Your browser can't play this video.
-          </video>
-        </div>
-      )}
-    </div>
-  )
-}
-
 
 /** "Page 2 of 6 · 287 models" with Previous / Next. */
 function Pager({ page, pageCount, total, onPage }: { page: number; pageCount: number; total: number; onPage: (n: number) => void }) {

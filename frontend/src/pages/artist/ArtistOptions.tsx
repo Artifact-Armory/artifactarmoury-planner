@@ -1,4 +1,5 @@
 import React from 'react'
+import { TutorialVideo } from '../../components/artist/TutorialVideo'
 import { Link, useParams } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import { ArrowLeft, Plus, Wand2, X } from 'lucide-react'
@@ -72,6 +73,7 @@ const ArtistOptions: React.FC = () => {
   const [boxes, setBoxes] = React.useState<Record<string, PartBox>>({})
   const [dirty, setDirty] = React.useState(false)
   const [busy, setBusy] = React.useState(false)
+  const [showVideo, setShowVideo] = React.useState(false)
   const [suggested, setSuggested] = React.useState<{ note: string; unsure: string[] } | null>(null)
 
   React.useEffect(() => {
@@ -218,6 +220,7 @@ const ArtistOptions: React.FC = () => {
         Show buyers every version of your model in 3D, and let them swap turrets, hatches or heads on the product
         page. It only changes what they see: the price stays the same and they still download every file.
       </p>
+      <TutorialVideo open={showVideo} onToggle={setShowVideo} name="variant-showcase-tutorial" length="90 second" />
 
       <div className="mt-6 grid gap-8 lg:grid-cols-2">
         <div className="min-w-0 space-y-6">

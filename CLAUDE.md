@@ -1385,7 +1385,7 @@ between them on a 3D view ("Build yours" under the photo). Preview only: one pri
   `rollUpModelStatus` in `proxyBake/queue.ts`).
 - **Look:** dark stand with shadows; each choice has its own colour (`groupColours`/`partColour` in `utils/modelOptions.ts`),
   tracks and wheels are dark by file name. Keep the preview's normal map on the material: it holds the fine detail.
-- **Artist setup:** `/artist/models/:id/options` (`ArtistOptions.tsx`), linked from Edit model.
+- **Artist setup:** `/artist/models/:id/options` (`ArtistOptions.tsx`), linked from Edit model. How-to video on the page: `public/videos/variant-showcase-tutorial.mp4` via `components/artist/TutorialVideo.tsx` (shared with My Files).
 - **"Create model variant showcase"** button (`utils/suggestOptions.ts`): sorts files into always-shown parts and choices from their NAMES (plain rules,
   no AI service, no cost) and mirrors a stray left/right part from its partner by shape. It only pre-fills the form; the artist checks
   and saves. Kits with no turret that ship ready-assembled versions swap those whole files; numbered crew become "With crew / No crew". It backs off (says it couldn't) on muddled names. Turrets and crew saved out of place are not positioned: two
