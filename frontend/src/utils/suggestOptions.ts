@@ -115,6 +115,10 @@ export function suggestOptions(files: OptionPart[], listing = ''): Suggestion {
     all = all.filter((r) => r === big || r.whole || r.kinds.length === 0 || r.kinds.length >= big.kinds.length
       || !r.kinds.every((k) => big.kinds.includes(k)) || skip(r))
   }
+  // A loose hatch belongs to the "turret without hatch" file, not to a turret that already has one.
+  if (files.some((f) => /turret.*\b(no|without) hatch/i.test(f.name))) {
+    all = all.filter((r) => r.kinds.length !== 1 || r.kinds[0] !== 'Hatch' || skip(r))
+  }
   // The assembled file is only needed when there is nothing to build it from.
   const buildable = all.some((r) => r.kinds.includes('Hull')) && all.some((r) => r.kinds.includes('Turret') || r.crew)
   if (buildable) all = all.filter((r) => !r.whole || skip(r))
