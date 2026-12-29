@@ -1,7 +1,7 @@
 import React from 'react'
 import { Link, useParams } from 'react-router-dom'
 import toast from 'react-hot-toast'
-import { ArrowLeft, Plus, X } from 'lucide-react'
+import { ArrowLeft, Plus, Wand2, X } from 'lucide-react'
 import { modelsApi } from '../../api/endpoints/models'
 import type { TerrainModel } from '../../api/types'
 import Button from '../../components/ui/Button'
@@ -12,6 +12,7 @@ import {
   NO_PLACEMENT, buildSummary, groupColours, optionParts, partColour, shownPartIds,
   type OptionChoice, type OptionGroup, type OptionPart, type OptionPlacement, type OptionsConfig,
 } from '../../utils/modelOptions'
+import { mirrorPlacements, suggestOptions } from '../../utils/suggestOptions'
 
 const OptionsViewer = React.lazy(() => import('../../components/options/OptionsViewer'))
 
@@ -71,6 +72,7 @@ const ArtistOptions: React.FC = () => {
   const [boxes, setBoxes] = React.useState<Record<string, PartBox>>({})
   const [dirty, setDirty] = React.useState(false)
   const [busy, setBusy] = React.useState(false)
+  const [suggested, setSuggested] = React.useState<{ note: string; unsure: string[] } | null>(null)
 
   React.useEffect(() => {
     if (!id) return
@@ -109,6 +111,39 @@ const ArtistOptions: React.FC = () => {
   }
 
   const show = (gi: number, oi: number) => setPicks(config.groups.map((g, i) => (i === gi ? oi : picks[i] ?? g.defaultIndex)))
+
+  /** Sort the files into choices from their names, for the artist to check before saving. */
+  const suggest = () => {
+    if (config.groups.length + config.base.length > 0 && !window.confirm('Replace what you have set up here with our suggestion?')) return
+    const s = suggestOptions(files, model?.name)
+    if (s.config.groups.length === 0) {
+      setSuggested({
+        note: s.config.base.length > 1
+          ? 'Going by the file names, this listing has no parts to swap, so it doesn’t need options.'
+          : 'We couldn’t work this one out from the file names. You can still add the choices yourself below.',
+        unsure: [],
+      })
+      return
+    }
+    change(s.config)
+    setPicks(s.config.groups.map((g) => g.defaultIndex))
+    setMovingId(null)
+    setSuggested({
+      note: 'Here’s our suggestion. Click through each option and check it looks right before you save.'
+        + (s.skipped.length ? ` We left out ${s.skipped.length} file${s.skipped.length === 1 ? '' : 's'} that repeat a part already shown.` : ''),
+      unsure: s.unsure.map((u) => files.find((f) => f.id === u)?.name ?? '').filter(Boolean),
+    })
+  }
+
+  /** Once shapes have loaded, put a stray left or right part opposite its partner. */
+  const onBoxes = (next: Record<string, PartBox>) => {
+    setBoxes(next)
+    if (!suggested) return
+    setConfig((c) => {
+      const found = Object.entries(mirrorPlacements(c, files, next)).filter(([pid]) => !c.placement[pid])
+      return found.length ? { ...c, placement: { ...c.placement, ...Object.fromEntries(found) } } : c
+    })
+  }
 
   const removeOption = (gi: number, oi: number) => {
     const g = config.groups[gi]
@@ -186,6 +221,25 @@ const ArtistOptions: React.FC = () => {
 
       <div className="mt-6 grid gap-8 lg:grid-cols-2">
         <div className="min-w-0 space-y-6">
+          <section className="rounded-lg border border-border p-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="min-w-0 flex-1 text-sm text-muted-foreground">
+                We can sort your files into choices from their names. Nothing goes live until you save.
+              </p>
+              <Button type="button" variant="outline" leftIcon={<Wand2 size={16} />} onClick={suggest} disabled={files.length < 2}>
+                Set it up for me
+              </Button>
+            </div>
+            {suggested && (
+              <div role="status" className="mt-3 border-t border-border pt-3 text-sm text-foreground">
+                <p>{suggested.note}</p>
+                {suggested.unsure.length > 0 && (
+                  <p className="mt-1 text-muted-foreground">Not placed, because we weren’t sure: {suggested.unsure.join(', ')}.</p>
+                )}
+              </div>
+            )}
+          </section>
+
           <section>
             <h2 className="text-base font-semibold text-foreground">Always shown</h2>
             <p className="mb-2 mt-1 text-sm text-muted-foreground">
@@ -310,7 +364,7 @@ const ArtistOptions: React.FC = () => {
                   rollDeg={model.defaultRollDeg ?? 0}
                   movingId={moving?.id ?? null}
                   onMove={setPlacement}
-                  onBoxes={setBoxes}
+                  onBoxes={onBoxes}
                 />
               </React.Suspense>
             ) : (
