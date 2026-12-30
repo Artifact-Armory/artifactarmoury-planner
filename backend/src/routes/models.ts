@@ -1376,7 +1376,7 @@ router.get('/:id',
       parts = (await db.query(
         `SELECT id, name, glb_file_path, width, depth, height, processing_status, processing_error, display_order,
                 group_index, group_name, thumbnail_path, stl_file_path, source_format, source_file_path,
-                preview_skipped, (display_stl_path IS NOT NULL) AS has_preview, turntable_path
+                preview_skipped, (display_stl_path IS NOT NULL) AS has_preview, turntable_path, full_glb_status
          FROM model_parts WHERE model_id = $1 ORDER BY group_index ASC, display_order ASC`,
         [id]
       )).rows;
@@ -1460,7 +1460,9 @@ router.get('/:id',
       processing_error: p.preview_skipped && p.processing_status === 'ready' && !optionsAllowed ? null : p.processing_error,
       display_order: p.display_order,
       group_index: p.group_index ?? 0, group_name: p.group_name ?? null,
-      has_glb: !!p.glb_file_path,
+      // On the options page the artist or an admin waits for their copy without the logo.
+      has_glb: !!p.glb_file_path &&
+        !(viewerIsOwnerOrAdmin && p.preview_skipped && ['queued', 'processing'].includes(p.full_glb_status)),
       preview_skipped: !!p.preview_skipped, has_preview: !!p.has_preview,
       // Spin-around sheet (088): a public picture, like a thumbnail.
       turntable_path: p.turntable_path ?? null,

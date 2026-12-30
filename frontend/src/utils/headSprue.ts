@@ -12,6 +12,8 @@ export interface HeadPiece {
   seat: [number, number, number]
   /** Degrees about the vertical that make it face +Z. */
   turn: number
+  /** Degrees to tip it forward so it looks straight ahead: heads are often sculpted chin up. */
+  lean: number
 }
 
 /** Where a head goes on a figure, and which way it looks (degrees from +Z). */
@@ -194,9 +196,37 @@ export function splitSprue(mesh: Mesh): HeadPiece[] {
     return { pts, spray, triangles: Uint32Array.from(lists[i]), x: (lo[0] + hi[0]) / 2, z: (lo[1] + hi[1]) / 2 }
   })
   const facing = whichWay(shapes, cut)
-  return shapes.map(({ pts, triangles, x, z }) => ({
-    triangles, seat: [x, cut + chinHeight(pts, x, z, cut, facing), z], turn: (-facing * 180) / Math.PI,
-  }))
+  return shapes.map(({ pts, spray, triangles, x, z }) => {
+    const chin = cut + chinHeight(pts, x, z, cut, facing)
+    return { triangles, seat: [x, chin, z], turn: (-facing * 180) / Math.PI, lean: levelLean(spray, x, z, chin, facing) }
+  })
+}
+
+/** A level face has its chin this far (degrees) behind the bridge of its nose. */
+const FACE_SLOPE = 8
+const MAX_LEAN = 35
+
+/** How far to tip a head forward to level its face, from the line between chin and bridge of the nose. */
+function levelLean(spray: number[], x: number, z: number, chin: number, facing: number): number {
+  const s = Math.sin(facing), c = Math.cos(facing)
+  // The profile: how far forward the middle of the face reaches at each height above the chin.
+  const reach = new Float32Array(50).fill(-Infinity)
+  for (let p = 0; p < spray.length; p += 3) {
+    const dx = spray[p] - x, dz = spray[p + 2] - z, k = Math.floor((spray[p + 1] - chin) * 10)
+    if (k >= 0 && k < 50 && Math.abs(dx * c - dz * s) < 0.3) reach[k] = Math.max(reach[k], dx * s + dz * c)
+  }
+  // A gap in the surface shows the back of the head instead: leave that row out.
+  const furthest = (from: number, to: number, sign: 1 | -1) => {
+    let best = -1
+    for (let k = from; k <= to; k++) if (reach[k] > 0 && (best < 0 || sign * reach[k] > sign * reach[best])) best = k
+    return best
+  }
+  const tip = furthest(3, 11, 1), nose = furthest(15, 30, 1)
+  if (tip < 0 || nose < 0) return 0
+  const bridge = furthest(nose + 5, nose + 14, -1)
+  if (bridge < 0) return 0
+  const back = (Math.atan2(reach[tip] - reach[bridge], (bridge - tip) / 10) * 180) / Math.PI
+  return Math.round(Math.min(MAX_LEAN, Math.max(0, back + FACE_SLOPE)))
 }
 
 /** How far above the cut the chin starts to stand out from the neck, looking along `facing` (radians from +Z). */

@@ -36,4 +36,19 @@ const body = (collar: boolean) => plain([
 const neck = findHeadSocket(body(true))
 assert.ok(neck && Math.hypot(neck.x - 50, neck.z + 20) < 0.4 && Math.abs(neck.y - 21.3) < 0.6, 'neck found in the collar')
 assert.equal(findHeadSocket(body(false)), null, 'no neck on a plain top')
+// The same head sculpted with its chin further up starts tipped further forward.
+const leanOf = (chinUp: number) => {
+  const profile = [[-2, 4.6], [1.6, 4.6], [2.2, 5.2], [2, 6.2], [2.9, 7.2], [2.1, 8.2], [2.4, 9], [1.5, 10], [-2, 10]]
+  const head = [
+    new THREE.ExtrudeGeometry(new THREE.Shape(profile.map(([z, y]) => new THREE.Vector2(z, y))), { depth: 3, steps: 12, bevelEnabled: false })
+      .translate(0, 0, -1.5).rotateY(-Math.PI / 2),
+    ...[-0.9, 0.9].map((x) => new THREE.SphereGeometry(0.5, 12, 8).translate(x, 8.2, 2.1)),
+  ].map((g) => g.translate(0, -5, 0).rotateX(-THREE.MathUtils.degToRad(chinUp)).translate(0, 5, 0))
+  return splitSprue(plain([
+    new THREE.BoxGeometry(30, 2, 4, 30, 2, 4).translate(0, 1, 0),
+    ...[-10, 0, 10].flatMap((x) => [new THREE.CylinderGeometry(1.2, 1.2, 4, 24, 12).translate(0, 3.5, 0), ...head].map((g) => g.clone().translate(x, 0, 0))),
+  ]))[1].lean
+}
+
+assert.ok(Math.abs(leanOf(15) - leanOf(0) - 15) <= 3, 'a head with its chin up is levelled')
 console.log('heads: all checks passed')

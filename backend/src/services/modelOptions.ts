@@ -8,6 +8,7 @@
 // serves. Download-only files (067) don't have one, so saving options queues a bake
 // for any that need it. They stay download-only in the planner.
 
+import { enqueueFullGlbJob } from './fullGlb/queue'
 import { db } from '../db'
 import { ValidationError } from '../middleware/error'
 import { enqueueBakeJob, isBakeWorkerEnabled } from './proxyBake/queue'
@@ -145,11 +146,22 @@ export function visibleOptions(stored: OptionsConfig | null | undefined, known: 
   return groups.length ? { ...stored, groups } : null
 }
 
-/** Queue a preview bake for each of these download-only files that has none. */
+/**
+ * Queue a preview bake for each of these download-only files that has none, and the copy
+ * without the logo that the artist, admins and people who own the model see (fullGlb).
+ */
 export async function queueMissingOptionPreviews(modelId: string, fileIds: Iterable<string>): Promise<number> {
-  if (!isBakeWorkerEnabled()) return 0
   const ids = [...new Set([...fileIds].map(fileOf))].filter((id) => id !== 'primary')
   if (ids.length === 0) return 0
+  const { rows: noFull } = await db.query(
+    `SELECT id, COALESCE(display_stl_path, stl_file_path) AS source_key
+       FROM model_parts
+      WHERE model_id = $1 AND id = ANY($2::uuid[])
+        AND preview_skipped = true AND processing_status = 'ready' AND full_glb_status IS NULL`,
+    [modelId, ids],
+  )
+  for (const r of noFull) await enqueueFullGlbJob({ modelId, partId: r.id, sourceKey: r.source_key })
+  if (!isBakeWorkerEnabled()) return 0
   const { rows } = await db.query(
     `SELECT p.id, ${SOURCE_KEY_SQL('p')} AS source_key, ${SOURCE_FORMAT_SQL('p')} AS source_format, p.proxy_bake_config
        FROM model_parts p

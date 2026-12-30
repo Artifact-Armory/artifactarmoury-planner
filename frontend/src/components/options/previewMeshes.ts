@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js'
 import { tiltQuaternion } from '../../table-top-terrain-builder/src/core/orientation'
 import type { OptionGroup, OptionPart, OptionPlacement, OptionsConfig } from '../../utils/modelOptions'
-import { headId } from '../../utils/modelOptions'
+import { headId, NO_PLACEMENT } from '../../utils/modelOptions'
 import { findHeadSocket, splitSprue, type Mesh } from '../../utils/headSprue'
 import { figureFiles, headSprueFiles, labels } from '../../utils/suggestOptions'
 
@@ -105,11 +105,11 @@ export async function fitHeads(
       try { return use(scene) } finally { disposePreview(scene) }
     }
     const sprues = headSprueFiles(files).filter((f) => f.glbUrl)
-    const split: Array<{ file: OptionPart; count: number }> = []
+    const split: Array<{ file: OptionPart; leans: number[] }> = []
     for (const [i, file] of sprues.entries()) {
       onStep(`Separating heads: file ${i + 1} of ${sprues.length}`)
-      const count = await read(file, (s) => { const m = upright(s, pitchDeg, rollDeg); return m ? splitSprue(m.plain).length : 0 })
-      if (count) split.push({ file, count })
+      const leans = await read(file, (s) => { const m = upright(s, pitchDeg, rollDeg); return m ? splitSprue(m.plain).map((h) => h.lean) : [] })
+      if (leans.length) split.push({ file, leans })
     }
     if (!split.length) return null
 
@@ -124,15 +124,17 @@ export async function fitHeads(
     if (!bare.length) return null
 
     const kinds = split.length > 1 ? labels(split.map((s) => s.file.name), listing) : ['Head']
-    const heads = split.flatMap(({ file, count }, i) =>
-      Array.from({ length: count }, (_, n) => ({ name: `${kinds[i].slice(0, 50)} ${n + 1}`, partIds: [headId(file.id, n)] })))
+    const heads = split.flatMap(({ file, leans }, i) =>
+      leans.map((_, n) => ({ name: `${kinds[i].slice(0, 50)} ${n + 1}`, partIds: [headId(file.id, n)] })))
+    const placement = Object.fromEntries(split.flatMap(({ file, leans }) =>
+      leans.flatMap((lean, n) => (lean ? [[headId(file.id, n), { ...NO_PLACEMENT, lean }]] : []))))
     const groups: OptionGroup[] = [{ name: 'Head', defaultIndex: 0, options: heads.slice(0, MAX_OPTIONS) }]
     if (bare.length > 1) {
       groups.unshift({ name: 'Figure', defaultIndex: 0, options: bare.map((f) => ({ name: f.name.replace(/\.(stl|obj|3mf)$/i, '').slice(0, 60), partIds: [f.id] })) })
     }
     const placed = new Set([...bare, ...split.map((s) => s.file)].map((f) => f.id))
     return {
-      config: { base: bare.length > 1 ? [] : [bare[0].id], groups, placement: {}, sockets },
+      config: { base: bare.length > 1 ? [] : [bare[0].id], groups, placement, sockets },
       heads: Math.min(heads.length, MAX_OPTIONS),
       leftOut: files.filter((f) => !placed.has(f.id)).map((f) => f.name),
     }
