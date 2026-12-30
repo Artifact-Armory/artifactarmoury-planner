@@ -20,8 +20,6 @@ const OptionsViewer = React.lazy(() => import('../../components/options/OptionsV
 
 const EMPTY: OptionsConfig = { base: [], groups: [], placement: {} }
 /** How often to check whether the 3D previews queued by a save are ready. */
-/** Degrees per press of a tilt button. */
-const TILT_STEP = 3
 const POLL_MS = 15_000
 
 const field = 'h-10 min-w-0 rounded-md border border-border bg-background px-2 text-sm text-foreground'
@@ -275,8 +273,7 @@ const ArtistOptions: React.FC = () => {
   const tilted: OptionPlacement = (moving && (headPicked && tiltAll ? figureId && config.sockets?.[figureId] : config.placement[moving.id])) || NO_PLACEMENT
   const tilt = (lean: number, side: number) => {
     if (!moving) return
-    const keep = (n: number) => Math.max(-90, Math.min(90, Math.round(n)))
-    const next = { ...tilted, lean: keep(lean), side: keep(side) }
+    const next = { ...tilted, lean, side }
     if (headPicked && tiltAll) { if (figureId) setSocket(figureId, next) } else setPlacement(moving.id, next)
   }
   const tiltNote = [
@@ -462,7 +459,7 @@ const ArtistOptions: React.FC = () => {
 
         <div className="min-w-0 lg:sticky lg:top-20 lg:self-start">
           <h2 className="text-base font-semibold text-foreground">What buyers will see</h2>
-          <div className="mt-2 h-80 overflow-hidden rounded-lg bg-muted sm:h-96">
+          <div className="relative mt-2 h-80 overflow-hidden rounded-lg bg-muted sm:h-96">
             {viewable.length > 0 ? (
               <React.Suspense fallback={<div className="flex h-full items-center justify-center text-sm text-muted-foreground">Loading 3D view…</div>}>
                 <OptionsViewer
@@ -474,6 +471,8 @@ const ArtistOptions: React.FC = () => {
                   rollDeg={model.defaultRollDeg ?? 0}
                   movingId={moving?.id ?? null}
                   onMove={(partId, to) => (isHead(partId) ? figureId && setSocket(figureId, to) : setPlacement(partId, to))}
+                  onTilt={({ lean, side }) => tilt(lean, side)}
+                  own={headPicked && !tiltAll}
                   onSelect={setMovingId}
                   onBoxes={onBoxes}
                 />
@@ -482,6 +481,27 @@ const ArtistOptions: React.FC = () => {
               <p className="flex h-full items-center justify-center px-6 text-center text-sm text-muted-foreground">
                 {shown.length ? 'These files have no 3D preview yet. Save, and we’ll make them.' : 'Pick some files to see them here.'}
               </p>
+            )}
+            {moving && (headPicked || tiltNote) && (
+              <div className="absolute inset-x-3 bottom-9 flex flex-wrap justify-center gap-2 text-xs text-white">
+                {headPicked && (
+                  <div role="group" aria-label="What the tilt ring moves" className="flex overflow-hidden rounded-md border border-white/25 bg-black/40">
+                    {([[false, 'Tilt this head'], [true, 'Tilt all on this figure']] as const).map(([every, label]) => (
+                      <button
+                        key={label} type="button" aria-pressed={tiltAll === every} onClick={() => setTiltAll(every)}
+                        className={`px-2.5 py-1.5 ${tiltAll === every ? 'bg-white font-medium text-black' : 'hover:bg-white/15'}`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {tiltNote && (
+                  <button type="button" onClick={() => tilt(0, 0)} className="rounded-md border border-white/25 bg-black/40 px-2.5 py-1.5 hover:bg-white/15">
+                    {tiltNote} · Undo tilt
+                  </button>
+                )}
+              </div>
             )}
           </div>
           {used.some((f) => !f.glbUrl) && (
@@ -508,7 +528,7 @@ const ArtistOptions: React.FC = () => {
               <h3 className="text-sm font-semibold text-foreground">Part in the wrong place?</h3>
               <p className="mt-1 text-xs text-muted-foreground">
                 Files saved in their assembled position line up by themselves. For any that don&apos;t, click the part in the
-                3D view and drag it into place. Drag an arrow to raise or lower it, or the ring to turn it. Use the tilt buttons if it leans.
+                3D view and drag it into place. Drag an arrow to raise or lower it, the white ring to turn it, or the pink ring to tilt it.
               </p>
               <select
                 value={moving?.id ?? ''}
@@ -546,34 +566,6 @@ const ArtistOptions: React.FC = () => {
                     <Button type="button" variant="outline" size="sm" onClick={() => moving && setPlacement(moving.id, NO_PLACEMENT)}>
                       Reset position
                     </Button>
-                  )}
-                </div>
-                <div className="mt-4 border-t border-border pt-3">
-                  <p className="text-sm font-medium text-foreground">
-                    Tilt <span aria-live="polite" className="font-normal text-muted-foreground">{tiltNote}</span>
-                  </p>
-                  <div className="mt-2 flex flex-wrap gap-2">
-                    {([['Forward', 1, 0], ['Back', -1, 0], ['Left', 0, 1], ['Right', 0, -1]] as const).map(([label, lean, side]) => (
-                      <Button
-                        key={label} type="button" variant="outline" size="sm" aria-label={`Tilt ${label.toLowerCase()}`}
-                        onClick={() => tilt((tilted.lean ?? 0) + lean * TILT_STEP, (tilted.side ?? 0) + side * TILT_STEP)}
-                      >
-                        {label}
-                      </Button>
-                    ))}
-                    <Button type="button" variant="outline" size="sm" disabled={!tiltNote} onClick={() => tilt(0, 0)}>
-                      Undo tilt
-                    </Button>
-                  </div>
-                  {headPicked && (
-                    <div role="radiogroup" aria-label="What to tilt" className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-sm text-foreground">
-                      {([[false, 'This head, on every figure'], [true, 'Every head, on this figure']] as const).map(([all, label]) => (
-                        <label key={label} className="flex items-center gap-1.5">
-                          <input type="radio" name="tilt-what" checked={tiltAll === all} onChange={() => setTiltAll(all)} />
-                          {label}
-                        </label>
-                      ))}
-                    </div>
                   )}
                 </div>
               </fieldset>

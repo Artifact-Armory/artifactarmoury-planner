@@ -25,6 +25,9 @@ interface Props {
   /** Artist setup only: the file with drag arrows on it. */
   movingId?: string | null
   onMove?: (id: string, at: OptionPlacement) => void
+  /** Artist setup only: a tilt ring was dragged. `own` = tip just the picked head, not every head on its figure. */
+  onTilt?: (tilt: Required<OptionTilt>) => void
+  own?: boolean
   /** Artist setup only: a part (or the empty space round them) was clicked. */
   onSelect?: (id: string | null) => void
   onBoxes?: (boxes: Record<string, PartBox>) => void
@@ -42,6 +45,8 @@ const MOVING = '#e0a458'
 const ARRIVE_MS = 420
 /** Seconds for the one slow turn that shows the buyer it moves. */
 const INTRO_SECONDS = 14
+/** Tilting is a few degrees at a time, so the ring moves the part slower than the pointer. */
+const TILT_GAIN = 0.4
 /** Pointer travel (px) that still counts as a click. */
 const CLICK_SLOP = 5
 /** Hand-turned parts settle on a right angle when this close to one (degrees). */
@@ -53,14 +58,14 @@ const SQUARE_UP = 3
  * option is instant. While a new one loads, the last complete build stays up.
  * Lazy-loaded, so three.js is only fetched when someone uses the options.
  */
-export default function OptionsViewer({ name, parts, caption, preload, placement, pitchDeg, rollDeg, movingId, onMove, onSelect, onBoxes }: Props) {
+export default function OptionsViewer({ name, parts, caption, preload, placement, pitchDeg, rollDeg, movingId, onMove, onTilt, own, onSelect, onBoxes }: Props) {
   const mountRef = React.useRef<HTMLDivElement>(null)
   const apiRef = React.useRef<{ sync: () => void } | null>(null)
   const [loading, setLoading] = React.useState(true)
   const [failed, setFailed] = React.useState(false)
   const [touched, setTouched] = React.useState(false)
-  const latest = React.useRef({ parts, preload, placement, movingId, onMove, onSelect, onBoxes })
-  latest.current = { parts, preload, placement, movingId, onMove, onSelect, onBoxes }
+  const latest = React.useRef({ parts, preload, placement, movingId, onMove, onTilt, own, onSelect, onBoxes })
+  latest.current = { parts, preload, placement, movingId, onMove, onTilt, own, onSelect, onBoxes }
 
   React.useEffect(() => {
     const mount = mountRef.current
@@ -158,10 +163,34 @@ export default function OptionsViewer({ name, parts, caption, preload, placement
     for (const h of (turner as any)._gizmo.gizmo.rotate.children as THREE.Mesh[]) {
       if (h.name === 'Y') (h.material as THREE.MeshBasicMaterial).color.set('#ffffff')
     }
-    for (const [handles, other] of [[mover, turner], [turner, mover]]) {
+    // A pink ring tips the part forward or back. It hangs on a stand-in that faces the way the part does, so forward is always its own forward.
+    const tipper = new TransformControls(camera, renderer.domElement)
+    const hinge = new THREE.Object3D()
+    scene.add(hinge)
+    tipper.setMode('rotate')
+    tipper.setSpace('local')
+    tipper.setSize(1.2)
+    Object.assign(tipper, { showY: false, showZ: false, showE: false })
+    for (const h of (tipper as any)._gizmo.gizmo.rotate.children as THREE.Mesh[]) {
+      if (h.name === 'X') (h.material as THREE.MeshBasicMaterial).color.set('#ff8ad8')
+    }
+    // Slimmer grab zones than stock, or each ring would swallow a good part of the other.
+    for (const [ring, axis] of [[turner, 'Y'], [tipper, 'X']] as const) {
+      for (const h of (ring as any)._gizmo.picker.rotate.children as THREE.Mesh[]) {
+        if (h.name !== axis) continue
+        h.geometry.dispose()
+        h.geometry = new THREE.TorusGeometry(0.5, 0.05, 4, 48)
+        if (axis === 'X') h.geometry.rotateY(Math.PI / 2)
+        else h.geometry.rotateX(Math.PI / 2)
+      }
+    }
+    const all = [mover, turner, tipper]
+    const dragging = () => all.some((h) => h.dragging)
+    for (const handles of all) {
       handles.addEventListener('change', requestDraw)
       handles.addEventListener('dragging-changed', (e: any) => {
-        controls.enabled = other.enabled = !e.value
+        controls.enabled = !e.value
+        for (const other of all) if (other !== handles) other.enabled = !e.value
         if (!e.value) sync()
       })
       scene.add(handles as unknown as THREE.Object3D)
@@ -232,6 +261,33 @@ export default function OptionsViewer({ name, parts, caption, preload, placement
     mover.addEventListener('objectChange', report)
     turner.addEventListener('objectChange', report)
 
+    /** The tilt the rings change: the picked head's own, or its figure's (or part's). */
+    const tiltOf = (id: string): Required<OptionTilt> => {
+      const at: ShownPlacement = latest.current.placement[id] ?? NO_PLACEMENT
+      const t = isHead(id) && latest.current.own ? at.own : at
+      return { lean: t?.lean ?? 0, side: t?.side ?? 0 }
+    }
+    const setHinge = (id: string) => {
+      const at: ShownPlacement = latest.current.placement[id] ?? NO_PLACEMENT
+      const rad = THREE.MathUtils.degToRad
+      hinge.position.copy(loaded.get(id)!.pivot.position)
+      hinge.quaternion.setFromEuler(isHead(id) && latest.current.own
+        ? new THREE.Euler(rad(at.lean ?? 0), rad(at.turn), rad(at.side ?? 0), 'YXZ') : new THREE.Euler(0, rad(at.turn), 0))
+      hinge.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), rad(tiltOf(id).lean)))
+    }
+    let tiltFrom = { lean: 0, side: 0, turned: new THREE.Quaternion() }
+    tipper.addEventListener('mouseDown', () => {
+      const id = latest.current.movingId
+      if (id) tiltFrom = { ...tiltOf(id), turned: hinge.quaternion.clone().invert() }
+    })
+    tipper.addEventListener('objectChange', () => {
+      const q = tiltFrom.turned.clone().multiply(hinge.quaternion)
+      const by = (v: number) => THREE.MathUtils.radToDeg(2 * Math.atan2(v, q.w)) * TILT_GAIN
+      const settle = (n: number) => { const d = Math.round(((n + 540) % 360) - 180); return Math.abs(d) <= 1 ? 0 : THREE.MathUtils.clamp(d, -90, 90) }
+      renderer.shadowMap.needsUpdate = true
+      latest.current.onTilt?.({ lean: settle(tiltFrom.lean + by(q.x)), side: settle(tiltFrom.side + by(q.z)) })
+    })
+
     // Setup only: click a part to pick it, then drag the part itself to slide it.
     const canvas = renderer.domElement
     const ray = new THREE.Raycaster()
@@ -255,7 +311,7 @@ export default function OptionsViewer({ name, parts, caption, preload, placement
       // A second finger means pinch to zoom, never a click.
       if (press) { press.moved = true; return }
       // The arrows and ring listen first, so by now they have taken the press if it was theirs.
-      if (e.button !== 0 || mover.dragging || turner.dragging) return
+      if (e.button !== 0 || dragging()) return
       const hit = partUnder(e)
       press = { pointer: e.pointerId, x: e.clientX, y: e.clientY, id: hit?.id ?? null, moved: false, grab: null }
       if (!hit || hit.id !== latest.current.movingId) return
@@ -276,7 +332,7 @@ export default function OptionsViewer({ name, parts, caption, preload, placement
         window.clearTimeout(hoverTimer)
         if (e.pointerType !== 'mouse' || e.buttons) return
         hoverTimer = window.setTimeout(() => {
-          const id = mover.axis || turner.axis ? latest.current.movingId : partUnder(e)?.id
+          const id = all.some((h) => h.axis) ? latest.current.movingId : partUnder(e)?.id
           canvas.style.cursor = !id ? '' : id === latest.current.movingId ? 'grab' : 'pointer'
         }, 40)
         return
@@ -455,7 +511,12 @@ export default function OptionsViewer({ name, parts, caption, preload, placement
         if (!target) handles.detach()
         else if (handles.object !== target.pivot) handles.attach(target.pivot)
       }
-      if (!waiting && !mover.dragging && !turner.dragging && !press?.grab) frame()
+      if (!target) tipper.detach()
+      else {
+        if (!tipper.dragging) setHinge(moving as string)
+        if (tipper.object !== hinge) tipper.attach(hinge)
+      }
+      if (!waiting && !dragging() && !press?.grab) frame()
       if (!waiting) {
         if (shown.length && !before.length && !calm && !editing) {
           controls.autoRotate = true
@@ -487,7 +548,7 @@ export default function OptionsViewer({ name, parts, caption, preload, placement
       window.clearTimeout(introTimer)
       window.clearTimeout(hoverTimer)
       ro.disconnect()
-      for (const handles of [mover, turner]) { handles.detach(); handles.dispose() }
+      for (const handles of all) { handles.detach(); handles.dispose() }
       controls.dispose()
       draco.dispose()
       for (const l of loaded.values()) disposePreview(l.pivot)
@@ -501,7 +562,7 @@ export default function OptionsViewer({ name, parts, caption, preload, placement
 
   const partsKey = parts.map((p) => `${p.id} ${p.url} ${p.colour ?? ''}`).join('|')
   const preloadKey = (preload ?? []).map((p) => p.id).join('|')
-  React.useEffect(() => { apiRef.current?.sync() }, [partsKey, preloadKey, placement, movingId])
+  React.useEffect(() => { apiRef.current?.sync() }, [partsKey, preloadKey, placement, movingId, own])
 
   return (
     <div
@@ -524,7 +585,7 @@ export default function OptionsViewer({ name, parts, caption, preload, placement
         }`}
       >
         {!onMove ? 'Drag to turn it'
-          : movingId ? 'Drag the part to slide it, an arrow to move it one way, or the ring to turn it'
+          : movingId ? 'Drag the part or an arrow to move it, the white ring to turn it, the pink ring to tilt it'
           : 'Click a part to move it, or drag to look round'}
       </span>
       {failed && (
