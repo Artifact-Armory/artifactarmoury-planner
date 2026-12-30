@@ -414,20 +414,6 @@ const ArtistOptions: React.FC = () => {
               </select>
               {/* Always here, only greyed out, so picking a part doesn't shift the 3D view under the pointer. */}
               <fieldset disabled={!moving} className={moving ? '' : 'opacity-50'}>
-                <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
-                  {([['x', 'Left / right', 'mm'], ['y', 'Up / down', 'mm'], ['z', 'Back / forward', 'mm'], ['turn', 'Turn', '°']] as const).map(([k, label, unit]) => (
-                    <label key={k} className="text-xs text-muted-foreground">
-                      {label} ({unit})
-                      <input
-                        type="number"
-                        step={k === 'turn' ? 5 : 0.5}
-                        value={at[k]}
-                        onChange={(e) => moving && setPlacement(moving.id, { ...at, [k]: Number(e.target.value) || 0 })}
-                        className={`${field} mt-1 w-full`}
-                      />
-                    </label>
-                  ))}
-                </div>
                 <div className="mt-3 flex flex-wrap gap-2">
                   {config.base.some((b) => b !== moving?.id && boxes[b]) && (
                     <>
