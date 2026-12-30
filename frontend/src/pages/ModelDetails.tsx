@@ -37,7 +37,7 @@ import { SITE_NAME } from '../config/brand'
 const Model3DViewer = React.lazy(() => import('../components/models/Model3DViewer'))
 import SpinViewer from '../components/models/SpinViewer'
 import OptionPicker from '../components/options/OptionPicker'
-import { buildSummary, groupColours, optionParts, partColour, readyOptions, shownPartIds } from '../utils/modelOptions'
+import { OPTIONS_ADMIN_ONLY, buildSummary, groupColours, optionParts, partColour, readyOptions, shownPartIds } from '../utils/modelOptions'
 
 const OptionsViewer = React.lazy(() => import('../components/options/OptionsViewer'))
 // The planner needs a tablet or bigger (see pages/Planner.tsx PLANNER_MIN_WIDTH).
@@ -367,7 +367,8 @@ const ModelDetails: React.FC = () => {
   const has3d = spins.length > 0 || !!model.glbUrl
 
   const files = optionParts(model)
-  const options = readyOptions(model.options, files)
+  const optionsAllowed = isAdmin || !OPTIONS_ADMIN_ONLY
+  const options = optionsAllowed ? readyOptions(model.options, files) : null
   const picks = options ? options.groups.map((g, i) => optionPicks?.[i] ?? g.defaultIndex) : []
   const buildParts = options
     ? shownPartIds(options, picks).flatMap((pid) => {
@@ -496,6 +497,14 @@ const ModelDetails: React.FC = () => {
                   </div>
                 )}
               </section>
+            )}
+            {isAdmin && files.length > 1 && (
+              <p className="border-b border-border px-4 py-3 text-sm text-muted-foreground">
+                <Link to={`/artist/models/${model.id}/options`} className="font-medium text-primary hover:underline">
+                  {model.options ? 'Edit variant showcase' : 'Create variant showcase'}
+                </Link>
+                {OPTIONS_ADMIN_ONLY && ' (only admins can see this)'}
+              </p>
             )}
             {!showBuild && show3d && spins.length > 1 && (
               <div className="flex gap-2 overflow-x-auto border-b border-border px-4 py-2" aria-label="Pieces in this listing">

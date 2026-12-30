@@ -2,6 +2,9 @@
 // groups files into choices, the buyer switches between them on a 3D view.
 import type { TerrainModel } from '../api/types'
 
+/** Admins only for now; the backend has its own switch of the same name, which is the real lock. */
+export const OPTIONS_ADMIN_ONLY = true
+
 /** Nudge for a file that wasn't exported in its assembled position (mm, degrees). */
 export interface OptionPlacement { x: number; y: number; z: number; turn: number }
 export interface OptionChoice { name: string; partIds: string[] }

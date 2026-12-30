@@ -43,7 +43,7 @@ import { maybeStartIntroOffer } from '../services/introCommission';
 import { isModerationLocked } from '../services/releases';
 import { logProductView, logWishlistAdd } from '../services/analytics';
 import { countUnlessAdmin } from '../services/adminVisits';
-import { parseOptionsConfig, visibleOptions, queueMissingOptionPreviews } from '../services/modelOptions';
+import { canUseOptions, parseOptionsConfig, visibleOptions, queueMissingOptionPreviews } from '../services/modelOptions';
 import { TURNTABLE_FRAMES, TURNTABLE_COLS } from '../services/pieceRender';
 import { findGeometryDuplicate, safeDeleteObject } from '../services/modelIngest/process';
 import { createListingFromUpload, VALID_CATEGORIES, VALID_LICENSES, VALID_PRINTER_TYPES, MAX_EXTRA_PARTS, MAX_COMPONENTS, MAX_GALLERY_IMAGES, TYPE_FACET_BY_CLASS, parseTags, partNameFromFilename } from '../services/modelIngest/createListing';
@@ -734,10 +734,11 @@ router.put('/:id/options',
   requireArtist,
   requireModelOwnership,
   asyncHandler(async (req, res) => {
+    if (!canUseOptions((req as any).user)) throw new NotFoundError('Page');
     const { id } = req.params;
     const { rows: parts } = await db.query('SELECT id FROM model_parts WHERE model_id = $1', [id]);
     const config = parseOptionsConfig(req.body?.options ?? null, new Set(['primary', ...parts.map((p: any) => p.id)]));
-    await db.query('UPDATE models SET options_config = $1, updated_at = NOW() WHERE id = $2',
+    await db.query('UPDATE models SET options_config = $1 WHERE id = $2',
       [config ? JSON.stringify(config) : null, id]);
     const queued = config ? await queueMissingOptionPreviews(id, config) : 0;
     logger.info('Listing options saved', { userId: (req as any).userId, modelId: id, groups: config?.groups.length ?? 0, queued });
@@ -1424,6 +1425,7 @@ router.get('/:id',
     delete model.proxy_report;
     delete model.proxy_bake_config;
     delete model.mesh_report;
+    const optionsAllowed = canUseOptions((req as any).user);
     // Moderation, print-cost and internal error fields: owner/admin only.
     const viewerIsOwnerOrAdmin = !!viewerId &&
       (viewerId === model.artist_id || (req as any).user?.role === 'admin');
@@ -1437,7 +1439,9 @@ router.get('/:id',
     }
     const safeParts = parts.map((p: any) => ({
       id: p.id, name: p.name, width: p.width, depth: p.depth, height: p.height,
-      processing_status: p.processing_status, processing_error: p.processing_error,
+      processing_status: p.processing_status,
+      // A download-only file's error is a failed option preview, not a problem with the listing.
+      processing_error: p.preview_skipped && p.processing_status === 'ready' && !optionsAllowed ? null : p.processing_error,
       display_order: p.display_order,
       group_index: p.group_index ?? 0, group_name: p.group_name ?? null,
       has_glb: !!p.glb_file_path,
@@ -1447,7 +1451,9 @@ router.get('/:id',
     }));
     delete model.turntable_key;
     // Options may name files that have since been replaced or removed: drop those.
-    model.options_config = visibleOptions(model.options_config, new Set(['primary', ...parts.map((p: any) => p.id)]));
+    model.options_config = optionsAllowed
+      ? visibleOptions(model.options_config, new Set(['primary', ...parts.map((p: any) => p.id)]))
+      : null;
 
     // Extra PDF (084): name/size/public only — never the R2 key.
     const doc = (await db.query(

@@ -817,6 +817,7 @@ router.get('/library',
       delete model.display_stl_path;
       delete model.file_hash;
       delete model.geometry_fingerprint;
+      delete model.options_config; // only the product page uses it, and it decides who may see it
       return {
         ...model,
         has_glb: hasGlb,

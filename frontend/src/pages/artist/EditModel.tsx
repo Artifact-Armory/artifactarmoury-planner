@@ -13,6 +13,8 @@ import { LICENSE_OPTIONS, licenseInfo } from '../../utils/licenses'
 import { PRINTER_TYPE_OPTIONS, meshSeriousWarning } from '../../utils/printability'
 import { Upload, AlertTriangle, Trash2, Plus, X, Pencil, FileText } from 'lucide-react'
 import { formatBytes } from '../../utils/format'
+import { OPTIONS_ADMIN_ONLY } from '../../utils/modelOptions'
+import { useAuthStore } from '../../store/authStore'
 
 // Lazy — this pulls in vanilla three + GLTFLoader/DRACOLoader/OrbitControls directly.
 // EditModel is statically imported by app.tsx (every page is), so a static import here
@@ -126,6 +128,7 @@ const InlineName: React.FC<{
 }
 
 const EditModel: React.FC = () => {
+  const isAdmin = useAuthStore((s) => s.isAdmin)
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
 
@@ -1128,7 +1131,7 @@ const EditModel: React.FC = () => {
             {(model.partCount ?? 1) > 1 && ' Use the pencil to rename a model or file; buyers see these names on the product page, in the planner and in their download.'}
           </p>
 
-          {(model.partCount ?? 1) > 1 && (
+          {(model.partCount ?? 1) > 1 && (isAdmin || !OPTIONS_ADMIN_ONLY) && (
             <p className="mt-3 text-sm text-muted-foreground">
               Got different turrets, heads or versions in here?{' '}
               <Link to={`/artist/models/${id}/options`} className="font-medium text-primary hover:underline">

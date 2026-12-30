@@ -13,6 +13,17 @@ import { ValidationError } from '../middleware/error'
 import { enqueueBakeJob, isBakeWorkerEnabled } from './proxyBake/queue'
 import { SOURCE_FORMAT_SQL, SOURCE_KEY_SQL } from './proxyBake/rebake'
 
+/**
+ * Being tried out by admins on the live site first (Callum, 30 Dec 2026). While true,
+ * nobody else can see or save options. To open it to everyone, set this to false and
+ * OPTIONS_ADMIN_ONLY in frontend/src/utils/modelOptions.ts to false.
+ */
+export const OPTIONS_ADMIN_ONLY = true
+
+export function canUseOptions(user: { role?: string } | null | undefined): boolean {
+  return !OPTIONS_ADMIN_ONLY || user?.role === 'admin'
+}
+
 export interface OptionPlacement { x: number; y: number; z: number; turn: number }
 export interface OptionChoice { name: string; partIds: string[] }
 export interface OptionGroup { name: string; defaultIndex: number; options: OptionChoice[] }

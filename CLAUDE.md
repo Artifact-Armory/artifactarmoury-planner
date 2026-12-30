@@ -1374,6 +1374,9 @@ filled in) and the "American military" thumbnail on the marketplace is a house i
 ## Mix-and-match options on the product page (built 2026-12-26, migration 092)
 An artist groups files already in a listing into choices ("Turret: short gun / long gun / none"); buyers switch
 between them on a 3D view ("Build yours" under the photo). Preview only: one price, one purchase, full ZIP.
+- **ADMIN ONLY for now (2026-12-30):** `OPTIONS_ADMIN_ONLY` in `services/modelOptions.ts` (the real lock) and in
+  `frontend/src/utils/modelOptions.ts`. Set both to `false` to open it to artists and buyers; anything admins saved while
+  testing then becomes public. Admins get a "Create variant showcase" link on every multi-file product page.
 - **Data:** `models.options_config` JSONB `{base, groups, placement}`; ids are `model_parts.id` or `'primary'`.
   Validated by `services/modelOptions.ts`, saved by `PUT /api/models/:id/options`. `GET /:id` drops options whose
   files were replaced or removed.
