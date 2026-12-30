@@ -397,8 +397,9 @@ const ModelDetails: React.FC = () => {
       />
       <div className="grid gap-10 lg:grid-cols-[1.1fr_0.9fr]">
         <div className="min-w-0 space-y-6">
-          <div className="overflow-hidden rounded-2xl bg-card shadow-sm">
-            <div className="relative h-80 w-full bg-muted sm:h-[28rem]">
+          <div className="overflow-clip rounded-2xl bg-card shadow-sm">
+            {/* The build stays in view while the buyer works down a long list of choices. */}
+            <div className={`relative h-80 w-full bg-muted sm:h-[28rem] ${showBuild ? 'z-10 [@media(min-height:640px)]:sticky [@media(min-height:640px)]:top-[4.5rem]' : ''}`}>
               {showBuild && options ? (
                 <React.Suspense fallback={<div className="flex h-full w-full items-center justify-center text-sm text-muted-foreground">Loading 3D view…</div>}>
                   <OptionsViewer

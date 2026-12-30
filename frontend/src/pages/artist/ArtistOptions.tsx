@@ -160,7 +160,7 @@ const ArtistOptions: React.FC = () => {
     setHeadStep('Separating heads')
     try {
       const { fitHeads } = await import('../../components/options/previewMeshes')
-      const fit = await fitHeads(listed, model.name, model.defaultPitchDeg ?? 0, model.defaultRollDeg ?? 0, setHeadStep)
+      const fit = await fitHeads(listed, model.defaultPitchDeg ?? 0, model.defaultRollDeg ?? 0, setHeadStep)
       if (!fit) { suggestFromNames(); return }
       change(fit.config)
       setPicks(fit.config.groups.map((g) => g.defaultIndex))

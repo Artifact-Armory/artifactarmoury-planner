@@ -1396,6 +1396,9 @@ between them on a 3D view ("Build yours" under the photo). Preview only: one pri
   and saves. Tracked vehicles that also supply loose parts are built from those (`fromSeparateParts`), so skirts, hull, turret,
   machine gun and antenna each switch by themselves (Centurion Mk.V: 24 versions). Kits with no turret that ship ready-assembled versions swap those whole files; numbered crew become "With crew / No crew". It backs off (says it couldn't) on muddled names. Turrets and crew saved out of place are not positioned: two
   shape-matching methods put the Stuart's turret about 20 mm out.
+- **Buttons, not a slider:** every choice shows as buttons; "Head 1", "Figure 1"… line up in a grid (`OptionPicker.tsx`). Heads and
+  figures are numbered by the showcase button when it runs, so a showcase saved earlier keeps its old names until it is run again.
+  Once a buyer picks something, the 3D view stays on screen while they scroll the choices.
 - **Spare-head sprues (2026-12-30):** when a listing has files named heads/têtes, the button takes the heads off each frame and
   fits them to every headless figure (`utils/headSprue.ts`, plain geometry on the 3D preview, run in the browser; nothing new is stored
   on the server). A single head is `<file id>#<n>` in `partIds`; `options_config.sockets[figureId]` says where a head goes on that figure,

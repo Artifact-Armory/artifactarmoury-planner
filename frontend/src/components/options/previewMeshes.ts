@@ -5,7 +5,7 @@ import { tiltQuaternion } from '../../table-top-terrain-builder/src/core/orienta
 import type { OptionGroup, OptionPart, OptionPlacement, OptionsConfig } from '../../utils/modelOptions'
 import { headId } from '../../utils/modelOptions'
 import { findHeadSocket, splitSprue, type Mesh } from '../../utils/headSprue'
-import { figureFiles, headSprueFiles, labels } from '../../utils/suggestOptions'
+import { figureFiles, headSprueFiles } from '../../utils/suggestOptions'
 
 /** Loads a listing's protected 3D previews. Call `dispose` on `draco` when finished. */
 export function previewLoader(): { loader: GLTFLoader; draco: DRACOLoader } {
@@ -94,7 +94,7 @@ const MAX_OPTIONS = 40
  * Null when it has no row of heads that comes apart, or no headless figure.
  */
 export async function fitHeads(
-  files: OptionPart[], listing: string, pitchDeg: number, rollDeg: number, onStep: (note: string) => void,
+  files: OptionPart[], pitchDeg: number, rollDeg: number, onStep: (note: string) => void,
 ): Promise<HeadFit | null> {
   const { loader, draco } = previewLoader()
   try {
@@ -123,12 +123,12 @@ export async function fitHeads(
     const bare = figures.filter((f) => sockets[f.id]).slice(0, MAX_OPTIONS)
     if (!bare.length) return null
 
-    const kinds = split.length > 1 ? labels(split.map((s) => s.file.name), listing) : ['Head']
-    const heads = split.flatMap(({ file, count }, i) =>
-      Array.from({ length: count }, (_, n) => ({ name: `${kinds[i].slice(0, 50)} ${n + 1}`, partIds: [headId(file.id, n)] })))
+    // File names mean little to a buyer, so heads and figures are numbered, across every sprue.
+    const heads = split.flatMap(({ file, count }) => Array.from({ length: count }, (_, n) => headId(file.id, n)))
+      .map((id, i) => ({ name: `Head ${i + 1}`, partIds: [id] }))
     const groups: OptionGroup[] = [{ name: 'Head', defaultIndex: 0, options: heads.slice(0, MAX_OPTIONS) }]
     if (bare.length > 1) {
-      groups.unshift({ name: 'Figure', defaultIndex: 0, options: bare.map((f) => ({ name: f.name.replace(/\.(stl|obj|3mf)$/i, '').slice(0, 60), partIds: [f.id] })) })
+      groups.unshift({ name: 'Figure', defaultIndex: 0, options: bare.map((f, i) => ({ name: `Figure ${i + 1}`, partIds: [f.id] })) })
     }
     const placed = new Set([...bare, ...split.map((s) => s.file)].map((f) => f.id))
     return {

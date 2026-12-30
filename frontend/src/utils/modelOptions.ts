@@ -114,6 +114,9 @@ export function partColour(config: OptionsConfig, part: { id: string; name: stri
   return gi >= 0 ? groupColours(config)[gi] : BASE_COLOUR
 }
 
-/** "Hull: With skirts · Turret: None" */
+/** "Hull: With skirts · Turret: None"; a choice that already says what it is stands alone ("Figure 5 · Head 17"). */
 export const buildSummary = (config: OptionsConfig, picks: number[]) =>
-  config.groups.map((g, i) => `${g.name}: ${g.options[picks[i] ?? g.defaultIndex]?.name ?? ''}`).join(' · ')
+  config.groups.map((g, i) => {
+    const choice = g.options[picks[i] ?? g.defaultIndex]?.name ?? ''
+    return g.name && choice.toLowerCase().startsWith(`${g.name.toLowerCase()} `) ? choice : `${g.name}: ${choice}`
+  }).join(' · ')

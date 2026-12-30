@@ -92,7 +92,7 @@ function read(file: OptionPart): Read {
 }
 
 /** Words that tell the files of one choice apart ("J" and "J1", "skirts" and nothing), as the artist wrote them. */
-export function labels(names: string[], listing: string): string[] {
+function labels(names: string[], listing: string): string[] {
   const words = names.map((t) => t.replace(/\.(stl|obj|3mf)$/i, '').replace(/[()+_]/g, ' ').split(/[\s-]+/).filter(Boolean))
   const has = (list: string[], w: string) => list.some((x) => x.toLowerCase() === w.toLowerCase())
   // Words from the listing's own name say nothing, unless they carry a number ("Mk.11").
