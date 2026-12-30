@@ -10,10 +10,11 @@ import Spinner from '../../components/ui/Spinner'
 import OptionPicker from '../../components/options/OptionPicker'
 import type { PartBox } from '../../components/options/OptionsViewer'
 import {
-  NO_PLACEMENT, buildSummary, groupColours, optionParts, partColour, shownPartIds,
+  NO_PLACEMENT, buildSummary, groupColours, headlessFigure, isHead, optionParts, partColour, pickedPartIds, placementFor,
+  shownPartIds, withHeads,
   type OptionChoice, type OptionGroup, type OptionPart, type OptionPlacement, type OptionsConfig,
 } from '../../utils/modelOptions'
-import { mirrorPlacements, suggestOptions } from '../../utils/suggestOptions'
+import { figureFiles, headSprueFiles, mirrorPlacements, suggestOptions } from '../../utils/suggestOptions'
 
 const OptionsViewer = React.lazy(() => import('../../components/options/OptionsViewer'))
 
@@ -74,7 +75,10 @@ const ArtistOptions: React.FC = () => {
   const [dirty, setDirty] = React.useState(false)
   const [busy, setBusy] = React.useState(false)
   const [showVideo, setShowVideo] = React.useState(false)
-  const [suggested, setSuggested] = React.useState<{ note: string; unsure: string[] } | null>(null)
+  const [suggested, setSuggested] = React.useState<{ note: string; unsure: string[]; unsureWhy?: string } | null>(null)
+  /** Splitting heads off their sprue: what it is doing now, or waiting for 3D previews to be made first. */
+  const [headStep, setHeadStep] = React.useState<string | null>(null)
+  const [headsWaiting, setHeadsWaiting] = React.useState(false)
 
   React.useEffect(() => {
     if (!id) return
@@ -88,11 +92,12 @@ const ArtistOptions: React.FC = () => {
       .catch(() => setLoadError(true))
   }, [id])
 
-  const files = React.useMemo(() => (model ? optionParts(model) : []), [model])
+  const listed = React.useMemo(() => (model ? optionParts(model) : []), [model])
+  const files = React.useMemo(() => withHeads(listed, config), [listed, config])
   const usedIds = new Set([...config.base, ...config.groups.flatMap((g) => g.options.flatMap((o) => o.partIds))])
   const used = files.filter((f) => usedIds.has(f.id))
   // Only a save queues previews, so there is nothing to wait for while there are unsaved edits.
-  const waiting = !dirty && used.some((f) => !f.glbUrl && !f.error)
+  const waiting = headsWaiting || (!dirty && used.some((f) => !f.glbUrl && !f.error))
 
   React.useEffect(() => {
     if (!id || !waiting) return
@@ -108,16 +113,83 @@ const ArtistOptions: React.FC = () => {
   const setOption = (gi: number, oi: number, o: OptionChoice) =>
     setGroup(gi, { ...config.groups[gi], options: config.groups[gi].options.map((x, i) => (i === oi ? o : x)) })
   const setPlacement = (partId: string, at: OptionPlacement) => {
-    setConfig((c) => ({ ...c, placement: { ...c.placement, [partId]: at } }))
+    setConfig((c) => {
+      const next = { ...c, placement: { ...c.placement, [partId]: at } }
+      const socket = c.sockets?.[partId], box = boxes[partId]
+      if (!socket || !box) return next
+      // A figure takes its head with it, round its own middle.
+      const was = c.placement[partId] ?? NO_PLACEMENT
+      const mid = { x: (box.min[0] + box.max[0]) / 2, z: (box.min[2] + box.max[2]) / 2 }
+      const dx = socket.x - mid.x - was.x, dz = socket.z - mid.z - was.z
+      const by = ((at.turn - was.turn) * Math.PI) / 180
+      return { ...next, sockets: { ...c.sockets, [partId]: {
+        x: mid.x + at.x + dx * Math.cos(by) + dz * Math.sin(by),
+        y: socket.y + at.y - was.y,
+        z: mid.z + at.z - dx * Math.sin(by) + dz * Math.cos(by),
+        turn: (socket.turn + at.turn - was.turn) % 360,
+      } } }
+    })
     setDirty(true)
   }
 
   const show = (gi: number, oi: number) => setPicks(config.groups.map((g, i) => (i === gi ? oi : picks[i] ?? g.defaultIndex)))
 
-  /** Sort the files into choices from their names, for the artist to check before saving. */
-  const suggest = () => {
+  /** Files needed to put spare heads on figures that have no 3D preview yet. */
+  const missingForHeads = () => [...headSprueFiles(listed), ...figureFiles(listed)].filter((f) => !f.glbUrl && !f.error)
+
+  /** Sort the files into choices, for the artist to check before saving. */
+  const suggest = async () => {
     if (config.groups.length + config.base.length > 0 && !window.confirm('Replace what you have set up here with our suggestion?')) return
-    const s = suggestOptions(files, model?.name)
+    if (!headSprueFiles(listed).length) { suggestFromNames(); return }
+    const missing = missingForHeads()
+    if (!missing.length || !id) { await suggestHeads(); return }
+    setHeadStep('Checking which files need a 3D preview')
+    try {
+      await modelsApi.queueOptionPreviews(id, missing.map((f) => f.id))
+      setHeadsWaiting(true)
+    } catch {
+      toast.error('Could not start the 3D previews. Please try again.')
+    } finally {
+      setHeadStep(null)
+    }
+  }
+
+  /** Rows of spare heads: take each head off and fit it to the listing's figures. */
+  const suggestHeads = async () => {
+    if (!model) return
+    setHeadStep('Separating heads')
+    try {
+      const { fitHeads } = await import('../../components/options/previewMeshes')
+      const fit = await fitHeads(listed, model.name, model.defaultPitchDeg ?? 0, model.defaultRollDeg ?? 0, setHeadStep)
+      if (!fit) { suggestFromNames(); return }
+      change(fit.config)
+      setPicks(fit.config.groups.map((g) => g.defaultIndex))
+      setMovingId(null)
+      const figures = Object.keys(fit.config.sockets ?? {}).length
+      setSuggested({
+        note: `We separated ${fit.heads} heads and fitted them to ${figures === 1 ? 'your figure' : `${figures} figures`}. `
+          + 'Click through each figure and check its head sits right before you save. Moving one head moves them all on that figure.',
+        unsure: fit.leftOut,
+        unsureWhy: 'Left out, because they already have a head or we couldn’t find a neck',
+      })
+    } catch {
+      toast.error('Could not load the 3D previews. Please try again.')
+    } finally {
+      setHeadStep(null)
+    }
+  }
+
+  // The previews asked for by `suggest` have all arrived (or failed): carry on from there.
+  const headsReady = headsWaiting && missingForHeads().length === 0
+  React.useEffect(() => {
+    if (!headsReady) return
+    setHeadsWaiting(false)
+    void suggestHeads()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [headsReady])
+
+  const suggestFromNames = () => {
+    const s = suggestOptions(listed, model?.name)
     if (s.config.groups.length === 0) {
       setSuggested({
         note: s.config.base.length > 1
@@ -133,7 +205,7 @@ const ArtistOptions: React.FC = () => {
     setSuggested({
       note: 'Here’s our suggestion. Click through each option and check it looks right before you save.'
         + (s.skipped.length ? ` We left out ${s.skipped.length} file${s.skipped.length === 1 ? '' : 's'} that repeat a part already shown.` : ''),
-      unsure: s.unsure.map((u) => files.find((f) => f.id === u)?.name ?? '').filter(Boolean),
+      unsure: s.unsure.map((u) => listed.find((f) => f.id === u)?.name ?? '').filter(Boolean),
     })
   }
 
@@ -180,7 +252,13 @@ const ArtistOptions: React.FC = () => {
   if (loadError) return <p className="text-sm text-muted-foreground">We couldn&apos;t load this listing. Reload the page to try again.</p>
   if (!model) return <div className="flex min-h-[40vh] items-center justify-center"><Spinner size="lg" /></div>
 
-  const shown = shownPartIds(config, picks).flatMap((pid) => files.filter((f) => f.id === pid))
+  const pickedIds = pickedPartIds(config, picks)
+  const shownIds = shownPartIds(config, picks)
+  const shown = shownIds.flatMap((pid) => files.filter((f) => f.id === pid))
+  const placement = placementFor(config, shownIds)
+  /** The figure whose neck the picked head is on, or could go on. */
+  const figureId = headlessFigure(config, shownIds)
+  const bareId = !figureId && pickedIds.some(isHead) ? pickedIds.find((p) => !isHead(p) && boxes[p]) : undefined
   const viewable = shown.filter((f) => f.glbUrl).map((f) => ({ id: f.id, url: f.glbUrl as string, colour: partColour(config, f) }))
   const moving = shown.find((f) => f.id === movingId)
   const namedGroups = config.groups.map((g, i) => ({
@@ -188,7 +266,20 @@ const ArtistOptions: React.FC = () => {
     name: g.name || `Choice ${i + 1}`,
     options: g.options.map((o, oi) => ({ ...o, name: o.name || `Option ${oi + 1}` })),
   }))
-  const at = (moving && config.placement[moving.id]) || NO_PLACEMENT
+  const at = (moving && placement[moving.id]) || NO_PLACEMENT
+
+  const setSocket = (fileId: string, to: OptionPlacement | null) => {
+    setConfig((c) => {
+      const { [fileId]: _old, ...rest } = c.sockets ?? {}
+      return { ...c, sockets: to ? { ...rest, [fileId]: to } : rest }
+    })
+    setDirty(true)
+  }
+  /** Start a head near the top of the figure, for the artist to drag onto the neck. */
+  const addSocket = (fileId: string) => {
+    const b = boxes[fileId], p = config.placement[fileId] ?? NO_PLACEMENT
+    setSocket(fileId, { x: (b.min[0] + b.max[0]) / 2 + p.x, y: b.max[1] + p.y, z: (b.min[2] + b.max[2]) / 2 + p.z, turn: 0 })
+  }
 
   /** Line a stray file up with the middle of the always-shown files, or rest it on their top. */
   const moveToModel = (partId: string, where: 'middle' | 'top') => {
@@ -229,15 +320,22 @@ const ArtistOptions: React.FC = () => {
               <p className="min-w-0 flex-1 text-sm text-muted-foreground">
                 We’ll read your file names and sort them into choices for you to check. Nothing goes live until you save.
               </p>
-              <Button type="button" variant="outline" leftIcon={<Wand2 size={16} />} onClick={suggest} disabled={files.length < 2}>
+              <Button type="button" variant="outline" leftIcon={<Wand2 size={16} />} onClick={suggest} disabled={listed.length < 2 || headsWaiting || !!headStep}>
                 Create model variant showcase
               </Button>
             </div>
-            {suggested && (
+            {(headStep || headsWaiting) && (
+              <p role="status" className="mt-3 border-t border-border pt-3 text-sm text-foreground">
+                {headStep ? `${headStep}…`
+                  : `Making 3D previews first: ${missingForHeads().length} file${missingForHeads().length === 1 ? '' : 's'} to go, usually a minute or two each. `
+                    + 'Leave this page open and we’ll carry on by ourselves, or come back later and press the button again.'}
+              </p>
+            )}
+            {suggested && !headStep && !headsWaiting && (
               <div role="status" className="mt-3 border-t border-border pt-3 text-sm text-foreground">
                 <p>{suggested.note}</p>
                 {suggested.unsure.length > 0 && (
-                  <p className="mt-1 text-muted-foreground">Not placed, because we weren’t sure: {suggested.unsure.join(', ')}.</p>
+                  <p className="mt-1 text-muted-foreground">{suggested.unsureWhy ?? 'Not placed, because we weren’t sure'}: {suggested.unsure.join(', ')}.</p>
                 )}
               </div>
             )}
@@ -362,11 +460,11 @@ const ArtistOptions: React.FC = () => {
                   name={model.name}
                   parts={viewable}
                   caption={namedGroups.length ? buildSummary({ ...config, groups: namedGroups }, picks) : undefined}
-                  placement={config.placement}
+                  placement={placement}
                   pitchDeg={model.defaultPitchDeg ?? 0}
                   rollDeg={model.defaultRollDeg ?? 0}
                   movingId={moving?.id ?? null}
-                  onMove={setPlacement}
+                  onMove={(partId, to) => (isHead(partId) ? figureId && setSocket(figureId, to) : setPlacement(partId, to))}
                   onSelect={setMovingId}
                   onBoxes={onBoxes}
                 />
@@ -413,9 +511,15 @@ const ArtistOptions: React.FC = () => {
                 {shown.filter((f) => f.glbUrl).map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
               </select>
               {/* Always here, only greyed out, so picking a part doesn't shift the 3D view under the pointer. */}
+              {bareId && (
+                <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                  This figure has nowhere set for a head.
+                  <Button type="button" variant="outline" size="sm" onClick={() => addSocket(bareId)}>Add the head</Button>
+                </div>
+              )}
               <fieldset disabled={!moving} className={moving ? '' : 'opacity-50'}>
                 <div className="mt-3 flex flex-wrap gap-2">
-                  {config.base.some((b) => b !== moving?.id && boxes[b]) && (
+                  {!(moving && isHead(moving.id)) && config.base.some((b) => b !== moving?.id && boxes[b]) && (
                     <>
                       <Button type="button" variant="outline" size="sm" onClick={() => moving && moveToModel(moving.id, 'middle')}>
                         Bring it to the model
@@ -425,9 +529,15 @@ const ArtistOptions: React.FC = () => {
                       </Button>
                     </>
                   )}
-                  <Button type="button" variant="outline" size="sm" onClick={() => moving && setPlacement(moving.id, NO_PLACEMENT)}>
-                    Reset position
-                  </Button>
+                  {moving && isHead(moving.id) ? (
+                    <Button type="button" variant="outline" size="sm" onClick={() => { if (figureId) setSocket(figureId, null); setMovingId(null) }}>
+                      No spare heads on this figure
+                    </Button>
+                  ) : (
+                    <Button type="button" variant="outline" size="sm" onClick={() => moving && setPlacement(moving.id, NO_PLACEMENT)}>
+                      Reset position
+                    </Button>
+                  )}
                 </div>
               </fieldset>
             </div>

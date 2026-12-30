@@ -8,7 +8,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "test:terrain": "node scripts/run-terrain-tests.mjs"
+    "test:terrain": "node scripts/run-terrain-tests.mjs",
+    "test:heads": "node scripts/run-terrain-tests.mjs heads"
   },
   "dependencies": {
     "@base-ui/react": "^1.7.0",

@@ -161,6 +161,12 @@ export const modelsApi = {
     return { previewsQueued: Number(response.data?.previewsQueued ?? 0) }
   },
 
+  /** Ask for 3D previews of download-only files, so the options page can work with them before anything is saved. */
+  queueOptionPreviews: async (modelId: string, partIds: string[]): Promise<number> => {
+    const response = await apiClient.post(`${BASE_URL}/${modelId}/options/previews`, { partIds })
+    return Number(response.data?.previewsQueued ?? 0)
+  },
+
   /** Add a new named model (one or more files) to an already-published listing. */
   addComponent: async (
     modelId: string,

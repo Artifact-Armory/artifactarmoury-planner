@@ -46,6 +46,22 @@ const clean = (s: string) => s
 
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
+const HEADS = /\b(heads?|tetes?)\b/
+/** The same figure again with its base on ("FK 3 socle"). */
+const BASED = /\s*\b(socle|(with )?base)\b\s*/
+
+/** Files that look, by name, like rows of spare heads. */
+export const headSprueFiles = (files: OptionPart[]) => files.filter((f) => HEADS.test(clean(f.name)))
+
+/** Files that could be a figure for those heads: not a preview of the whole set, nor a second copy with a base. */
+export function figureFiles(files: OptionPart[]): OptionPart[] {
+  const names = new Set(files.map((f) => clean(f.name)))
+  return files.filter((f) => {
+    const name = clean(f.name), plain = name.replace(BASED, ' ').trim()
+    return !HEADS.test(name) && !f.isAssembledPreview && (plain === name || !names.has(plain))
+  })
+}
+
 interface Read { file: OptionPart; text: string; kinds: string[]; whole: boolean; bare: boolean; side: 'L' | 'R' | null; crew: string | null; piece: string | null }
 
 function read(file: OptionPart): Read {
@@ -76,7 +92,7 @@ function read(file: OptionPart): Read {
 }
 
 /** Words that tell the files of one choice apart ("J" and "J1", "skirts" and nothing), as the artist wrote them. */
-function labels(names: string[], listing: string): string[] {
+export function labels(names: string[], listing: string): string[] {
   const words = names.map((t) => t.replace(/\.(stl|obj|3mf)$/i, '').replace(/[()+_]/g, ' ').split(/[\s-]+/).filter(Boolean))
   const has = (list: string[], w: string) => list.some((x) => x.toLowerCase() === w.toLowerCase())
   // Words from the listing's own name say nothing, unless they carry a number ("Mk.11").

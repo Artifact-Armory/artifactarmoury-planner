@@ -43,7 +43,7 @@ import { maybeStartIntroOffer } from '../services/introCommission';
 import { isModerationLocked } from '../services/releases';
 import { logProductView, logWishlistAdd } from '../services/analytics';
 import { countUnlessAdmin } from '../services/adminVisits';
-import { canUseOptions, parseOptionsConfig, visibleOptions, queueMissingOptionPreviews } from '../services/modelOptions';
+import { canUseOptions, parseOptionsConfig, visibleOptions, queueMissingOptionPreviews, usedParts } from '../services/modelOptions';
 import { TURNTABLE_FRAMES, TURNTABLE_COLS } from '../services/pieceRender';
 import { findGeometryDuplicate, safeDeleteObject } from '../services/modelIngest/process';
 import { createListingFromUpload, VALID_CATEGORIES, VALID_LICENSES, VALID_PRINTER_TYPES, MAX_EXTRA_PARTS, MAX_COMPONENTS, MAX_GALLERY_IMAGES, TYPE_FACET_BY_CLASS, parseTags, partNameFromFilename } from '../services/modelIngest/createListing';
@@ -740,9 +740,25 @@ router.put('/:id/options',
     const config = parseOptionsConfig(req.body?.options ?? null, new Set(['primary', ...parts.map((p: any) => p.id)]));
     await db.query('UPDATE models SET options_config = $1 WHERE id = $2',
       [config ? JSON.stringify(config) : null, id]);
-    const queued = config ? await queueMissingOptionPreviews(id, config) : 0;
+    const queued = config ? await queueMissingOptionPreviews(id, usedParts(config)) : 0;
     logger.info('Listing options saved', { userId: (req as any).userId, modelId: id, groups: config?.groups.length ?? 0, queued });
     res.json({ options: config, previewsQueued: queued });
+  })
+);
+
+// Make 3D previews for download-only files before any options are saved: a row of
+// spare heads can't be split until it has one.
+router.post('/:id/options/previews',
+  authenticate,
+  requireArtist,
+  requireModelOwnership,
+  asyncHandler(async (req, res) => {
+    if (!canUseOptions((req as any).user)) throw new NotFoundError('Page');
+    const { id } = req.params;
+    const wanted = Array.isArray(req.body?.partIds) ? req.body.partIds : [];
+    const { rows } = await db.query('SELECT id FROM model_parts WHERE model_id = $1', [id]);
+    const queued = await queueMissingOptionPreviews(id, rows.map((r: any) => r.id).filter((p: string) => wanted.includes(p)));
+    res.json({ previewsQueued: queued });
   })
 );
 

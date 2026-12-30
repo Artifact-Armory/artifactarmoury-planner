@@ -33,6 +33,20 @@ export interface OptionsConfig {
   groups: OptionGroup[]
   /** Nudges for files that weren't exported in their assembled position (mm, degrees). */
   placement: Record<string, OptionPlacement>
+  /** Where a spare head's chin goes on each headless figure, by the figure's file id. */
+  sockets?: Record<string, OptionPlacement>
+}
+
+/**
+ * One head of a row printed on a frame is "<file id>#<its place in the row>". The browser
+ * splits the file's preview (frontend/src/utils/headSprue.ts); here it is just that file.
+ */
+const MAX_HEADS_PER_FILE = 60
+const fileOf = (id: string) => id.split('#')[0]
+function isKnown(id: string, known: Set<string>): boolean {
+  const [file, head, ...rest] = id.split('#')
+  if (!known.has(file) || rest.length) return false
+  return head === undefined || (/^\d{1,2}$/.test(head) && Number(head) < MAX_HEADS_PER_FILE)
 }
 
 export const MAX_OPTION_GROUPS = 20
@@ -53,7 +67,7 @@ function cleanIds(value: unknown, known: Set<string>, what: string): string[] {
   const ids = [...new Set(value)]
   if (ids.length > MAX_FILES_PER_OPTION) throw new ValidationError(`${what}: at most ${MAX_FILES_PER_OPTION} files`)
   for (const id of ids) {
-    if (typeof id !== 'string' || !known.has(id)) {
+    if (typeof id !== 'string' || !isKnown(id, known)) {
       throw new ValidationError(`${what}: one of its files is no longer in this listing. Reload the page and pick it again.`)
     }
   }
@@ -90,19 +104,25 @@ export function parseOptionsConfig(input: any, known: Set<string>): OptionsConfi
   })
 
   const used = usedParts({ base, groups })
-  const placement: Record<string, OptionPlacement> = {}
-  for (const [id, p] of Object.entries<any>(input.placement ?? {})) {
+  const placement = cleanPlacements(input.placement, used)
+  for (const [id, p] of Object.entries(placement)) if (!p.x && !p.y && !p.z && !p.turn) delete placement[id]
+  const sockets = cleanPlacements(input.sockets, used)
+  return { base, groups, placement, ...(Object.keys(sockets).length ? { sockets } : {}) }
+}
+
+function cleanPlacements(input: unknown, used: Set<string>): Record<string, OptionPlacement> {
+  const out: Record<string, OptionPlacement> = {}
+  for (const [id, p] of Object.entries<any>(input ?? {})) {
     if (!used.has(id)) continue
-    const at = {
+    out[id] = {
       x: cleanNumber(p?.x, MAX_OFFSET_MM), y: cleanNumber(p?.y, MAX_OFFSET_MM), z: cleanNumber(p?.z, MAX_OFFSET_MM),
       turn: cleanNumber(p?.turn, 360),
     }
-    if (at.x || at.y || at.z || at.turn) placement[id] = at
   }
-  return { base, groups, placement }
+  return out
 }
 
-function usedParts(c: Pick<OptionsConfig, 'base' | 'groups'>): Set<string> {
+export function usedParts(c: Pick<OptionsConfig, 'base' | 'groups'>): Set<string> {
   return new Set([...c.base, ...c.groups.flatMap((g) => g.options.flatMap((o) => o.partIds))])
 }
 
@@ -112,19 +132,19 @@ function usedParts(c: Pick<OptionsConfig, 'base' | 'groups'>): Set<string> {
  * than two options. A lost always-shown file switches the options off.
  */
 export function visibleOptions(stored: OptionsConfig | null | undefined, known: Set<string>): OptionsConfig | null {
-  if (!stored || !stored.base.every((id) => known.has(id))) return null
+  if (!stored || !stored.base.every((id) => isKnown(id, known))) return null
   const groups = stored.groups.flatMap((g) => {
     const chosen = g.options[g.defaultIndex]
-    const options = g.options.filter((o) => o.partIds.every((id) => known.has(id)))
+    const options = g.options.filter((o) => o.partIds.every((id) => isKnown(id, known)))
     return options.length < 2 ? [] : [{ ...g, options, defaultIndex: Math.max(0, options.indexOf(chosen)) }]
   })
   return groups.length ? { ...stored, groups } : null
 }
 
-/** Queue a preview bake for every download-only file the options use that has none. */
-export async function queueMissingOptionPreviews(modelId: string, config: OptionsConfig): Promise<number> {
+/** Queue a preview bake for each of these download-only files that has none. */
+export async function queueMissingOptionPreviews(modelId: string, fileIds: Iterable<string>): Promise<number> {
   if (!isBakeWorkerEnabled()) return 0
-  const ids = [...usedParts(config)].filter((id) => id !== 'primary')
+  const ids = [...new Set([...fileIds].map(fileOf))].filter((id) => id !== 'primary')
   if (ids.length === 0) return 0
   const { rows } = await db.query(
     `SELECT p.id, ${SOURCE_KEY_SQL('p')} AS source_key, ${SOURCE_FORMAT_SQL('p')} AS source_format, p.proxy_bake_config

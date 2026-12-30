@@ -37,7 +37,7 @@ import { SITE_NAME } from '../config/brand'
 const Model3DViewer = React.lazy(() => import('../components/models/Model3DViewer'))
 import SpinViewer from '../components/models/SpinViewer'
 import OptionPicker from '../components/options/OptionPicker'
-import { OPTIONS_ADMIN_ONLY, buildSummary, groupColours, optionParts, partColour, readyOptions, shownPartIds } from '../utils/modelOptions'
+import { OPTIONS_ADMIN_ONLY, buildSummary, groupColours, optionParts, partColour, placementFor, readyOptions, shownPartIds, withHeads } from '../utils/modelOptions'
 
 const OptionsViewer = React.lazy(() => import('../components/options/OptionsViewer'))
 // The planner needs a tablet or bigger (see pages/Planner.tsx PLANNER_MIN_WIDTH).
@@ -366,12 +366,13 @@ const ModelDetails: React.FC = () => {
   const spin = spins[Math.min(spinIndex, spins.length - 1)]
   const has3d = spins.length > 0 || !!model.glbUrl
 
-  const files = optionParts(model)
+  const files = withHeads(optionParts(model), model.options)
   const optionsAllowed = isAdmin || !OPTIONS_ADMIN_ONLY
   const options = optionsAllowed ? readyOptions(model.options, files) : null
   const picks = options ? options.groups.map((g, i) => optionPicks?.[i] ?? g.defaultIndex) : []
+  const buildIds = options ? shownPartIds(options, picks) : []
   const buildParts = options
-    ? shownPartIds(options, picks).flatMap((pid) => {
+    ? buildIds.flatMap((pid) => {
         const f = files.find((p) => p.id === pid)
         return f?.glbUrl ? [{ id: f.id, name: f.name, url: f.glbUrl, colour: partColour(options, f) }] : []
       })
@@ -406,7 +407,7 @@ const ModelDetails: React.FC = () => {
                     parts={buildParts}
                     caption={buildSummary(options, picks)}
                     preload={nextParts}
-                    placement={options.placement}
+                    placement={placementFor(options, buildIds)}
                     pitchDeg={model.defaultPitchDeg ?? 0}
                     rollDeg={model.defaultRollDeg ?? 0}
                   />

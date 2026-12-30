@@ -1,12 +1,11 @@
 import React from 'react'
 import * as THREE from 'three'
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
-import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import { tiltQuaternion } from '../../table-top-terrain-builder/src/core/orientation'
-import { NO_PLACEMENT, type OptionPlacement } from '../../utils/modelOptions'
+import { NO_PLACEMENT, isHead, type OptionPlacement } from '../../utils/modelOptions'
+import { disposePreview, headMeshes, loadPreview, previewLoader } from './previewMeshes'
 
 /** A loaded file's extent (mm) once stood upright, before its own nudge. */
 export interface PartBox { min: [number, number, number]; max: [number, number, number] }
@@ -164,31 +163,22 @@ export default function OptionsViewer({ name, parts, caption, preload, placement
       scene.add(handles as unknown as THREE.Object3D)
     }
 
-    const draco = new DRACOLoader()
-    draco.setDecoderPath('/draco/')
-    const loader = new GLTFLoader()
-    loader.setDRACOLoader(draco)
-    try {
-      const token = localStorage.getItem('terrain_builder_token')
-      // Lets an artist preview an unpublished listing.
-      if (token) (loader as any).setRequestHeader({ Authorization: `Bearer ${token}` })
-    } catch { /* anonymous is fine for public models */ }
+    const { loader, draco } = previewLoader()
 
     const loaded = new Map<string, Loaded>()
     const inFlight = new Set<string>()
     const errors = new Set<string>()
     let shown: string[] = []
     let framedRadius = 0
-
-    const dispose = (root: THREE.Object3D) => root.traverse((o) => {
-      const mesh = o as THREE.Mesh
-      if (mesh.isMesh) { mesh.geometry.dispose(); const mat = mesh.material as THREE.MeshStandardMaterial; mat.normalMap?.dispose(); mat.dispose() }
-    })
+    const framedCentre = new THREE.Vector3()
+    let placed = latest.current.placement
+    /** Sprues already taken apart, by address, so its heads share one download. */
+    const sprues = new Map<string, Promise<THREE.Mesh[]>>()
 
     const place = (id: string) => {
       const l = loaded.get(id)
       if (!l) return
-      const at = latest.current.placement[id] ?? NO_PLACEMENT
+      const at = placed[id] ?? NO_PLACEMENT
       // Turning is about the file's own middle, so it spins on the spot.
       l.pivot.position.set(l.centre.x + at.x, l.centre.y + at.y, l.centre.z + at.z)
       l.pivot.rotation.set(0, THREE.MathUtils.degToRad(at.turn), 0)
@@ -340,7 +330,13 @@ export default function OptionsViewer({ name, parts, caption, preload, placement
       key.shadow.normalBias = radius * 0.004
       renderer.shadowMap.needsUpdate = true
 
-      if (framedRadius && radius <= framedRadius * 1.1 && radius >= framedRadius * 0.5) return
+      const moved = centre.clone().sub(framedCentre)
+      framedCentre.copy(centre)
+      if (framedRadius && radius <= framedRadius * 1.1 && radius >= framedRadius * 0.5) {
+        // Each figure in a set can sit somewhere else entirely, so follow it.
+        if (moved.length() > radius * 0.4) { camera.position.add(moved); controls.target.add(moved) }
+        return
+      }
       framedRadius = radius
       const dir = camera.position.clone().sub(controls.target).normalize()
       // Fit the drum the model sweeps as it turns, not a ball round it: vehicles are long and low.
@@ -358,56 +354,69 @@ export default function OptionsViewer({ name, parts, caption, preload, placement
       controls.maxDistance = dist * 2
     }
 
+    /** Put a file, or one head off a sprue, into the scene, hidden until it is wanted. */
+    const add = (id: string, root: THREE.Object3D) => {
+      const upright = new THREE.Group()
+      const materials: THREE.MeshStandardMaterial[] = []
+      // Heads were stood upright when they were taken off the sprue.
+      if (!isHead(id)) tiltQuaternion(pitchDeg, rollDeg, upright.quaternion)
+      root.traverse((o) => {
+        const mesh = o as THREE.Mesh
+        if (!mesh.isMesh) return
+        // Previews carry the fine detail in a normal map, so that has to come across.
+        const from = mesh.material as THREE.MeshStandardMaterial
+        const material = new THREE.MeshStandardMaterial({
+          color: CLAY,
+          normalMap: from.normalMap ?? null,
+          roughness: 0.62,
+          metalness: 0.08,
+          envMapIntensity: 0.32,
+          emissive: '#ffffff',
+          emissiveIntensity: 0,
+          // Both sides, because previews have their hidden faces cut away and would show daylight through.
+          side: THREE.DoubleSide,
+        })
+        if (from.normalMap) material.normalScale.copy(from.normalScale)
+        mesh.material = material
+        mesh.castShadow = mesh.receiveShadow = true
+        materials.push(material)
+      })
+      upright.add(root)
+      upright.updateMatrixWorld(true)
+      const box = new THREE.Box3().setFromObject(upright, true)
+      // A head turns about its neck, which is already at its origin.
+      const centre = isHead(id) ? new THREE.Vector3() : box.getCenter(new THREE.Vector3())
+      upright.position.sub(centre)
+      const pivot = new THREE.Group()
+      pivot.add(upright)
+      pivot.visible = false
+      scene.add(pivot)
+      loaded.set(id, { pivot, centre, box, materials, arrivedAt: 0 })
+      const boxes: Record<string, PartBox> = {}
+      for (const [k, l] of loaded) {
+        boxes[k] = { min: l.box.min.toArray() as PartBox['min'], max: l.box.max.toArray() as PartBox['max'] }
+      }
+      latest.current.onBoxes?.(boxes)
+    }
+
     const load = (id: string, url: string) => {
       inFlight.add(id)
-      loader.load(url, (gltf) => {
+      const done = (root: THREE.Object3D | undefined) => {
         inFlight.delete(id)
-        if (disposed) { dispose(gltf.scene); return }
-        const upright = new THREE.Group()
-        const materials: THREE.MeshStandardMaterial[] = []
-        tiltQuaternion(pitchDeg, rollDeg, upright.quaternion)
-        gltf.scene.traverse((o) => {
-          const mesh = o as THREE.Mesh
-          if (!mesh.isMesh) return
-          // Previews carry the fine detail in a normal map, so that has to come across.
-          const from = mesh.material as THREE.MeshStandardMaterial
-          const material = new THREE.MeshStandardMaterial({
-            color: CLAY,
-            normalMap: from.normalMap ?? null,
-            roughness: 0.62,
-            metalness: 0.08,
-            envMapIntensity: 0.32,
-            emissive: '#ffffff',
-            emissiveIntensity: 0,
-            // Both sides, because previews have their hidden faces cut away and would show daylight through.
-            side: THREE.DoubleSide,
-          })
-          if (from.normalMap) material.normalScale.copy(from.normalScale)
-          mesh.material = material
-          mesh.castShadow = mesh.receiveShadow = true
-          materials.push(material)
-        })
-        upright.add(gltf.scene)
-        upright.updateMatrixWorld(true)
-        const box = new THREE.Box3().setFromObject(upright, true)
-        const centre = box.getCenter(new THREE.Vector3())
-        upright.position.sub(centre)
-        const pivot = new THREE.Group()
-        pivot.add(upright)
-        pivot.visible = false
-        scene.add(pivot)
-        loaded.set(id, { pivot, centre, box, materials, arrivedAt: 0 })
-        const boxes: Record<string, PartBox> = {}
-        for (const [k, l] of loaded) {
-          boxes[k] = { min: l.box.min.toArray() as PartBox['min'], max: l.box.max.toArray() as PartBox['max'] }
-        }
-        latest.current.onBoxes?.(boxes)
+        if (disposed) { if (root) disposePreview(root); return }
+        if (root) add(id, root)
+        else errors.add(id)
         sync()
-      }, undefined, () => {
-        inFlight.delete(id)
-        errors.add(id)
-        if (!disposed) sync()
-      })
+      }
+      if (!isHead(id)) { loader.load(url, (gltf) => done(gltf.scene), undefined, () => done(undefined)); return }
+      let sprue = sprues.get(url)
+      if (!sprue) {
+        sprue = loadPreview(loader, url).then((root) => headMeshes(root, pitchDeg, rollDeg))
+        // Not remembered, so picking the option again retries it.
+        sprue.catch(() => sprues.delete(url))
+        sprues.set(url, sprue)
+      }
+      sprue.then((heads) => done(heads[Number(id.split('#')[1])]), () => done(undefined))
     }
 
     const sync = () => {
@@ -419,6 +428,8 @@ export default function OptionsViewer({ name, parts, caption, preload, placement
       setFailed(!waiting && broken)
       const before = shown
       if (!waiting) {
+        // Held back with the rest, so a head doesn't jump to a figure that hasn't arrived.
+        placed = latest.current.placement
         shown = wanted.map((p) => p.id).filter((id) => loaded.has(id))
         // Not remembered, so picking the option again retries it.
         for (const p of wanted) errors.delete(p.id)
@@ -471,7 +482,7 @@ export default function OptionsViewer({ name, parts, caption, preload, placement
       for (const handles of [mover, turner]) { handles.detach(); handles.dispose() }
       controls.dispose()
       draco.dispose()
-      for (const l of loaded.values()) dispose(l.pivot)
+      for (const l of loaded.values()) disposePreview(l.pivot)
       stand.geometry.dispose()
       ;(stand.material as THREE.Material).dispose()
       studio.dispose()
