@@ -98,9 +98,13 @@ export function labels(names: string[], listing: string): string[] {
   // Words from the listing's own name say nothing, unless they carry a number ("Mk.11").
   const known = listing.split(/\s+/).filter((w) => !/\d/.test(w))
   const noise = (x: string) => /^(option|version|supported)$/i.test(x)
-  return words.map((w) => {
+  return words.map((w, i) => {
     const own = w.filter((x) => !words.every((o) => has(o, x)) && !noise(x))
+    // "Turret with opened hatches" is about its hatches: what follows with or without stays whole.
+    const phrase = names[i].match(/^(?:.* - )?[\w+]+ ((?:with|without|no) [^()-]+?)(?:\.\w+)?$/i)?.[1]
+    if (phrase && own.includes(phrase.split(' ')[0])) return capital(phrase)
     const short = own.filter((x) => !has(known, x) && !KINDS.some(([, re]) => re.test(x.toLowerCase())))
+    if (own.length === 1 && !short.length && names[i].toLowerCase().includes(`+${own[0].toLowerCase()}`)) return `With ${own[0].toLowerCase()}`
     return capital((short.some((x) => !/^(with|without|no)$/i.test(x)) ? short : own).join(' ')) || 'Standard'
   })
 }

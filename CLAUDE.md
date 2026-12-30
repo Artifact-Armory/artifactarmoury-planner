@@ -1385,7 +1385,7 @@ between them on a 3D view ("Build yours" under the photo). Preview only: one pri
   (`placement`, mm, applied after the listing's default tilt).
   On the setup page the artist clicks a part, drags it (slides flat), pulls an arrow (one way) or the white ring (turn);
   `OptionsViewer` trims three.js's stock TransformControls handles (private `_gizmo`, so re-check it if three is upgraded).
-- **Download-only files (`preview_skipped`)** have no GLB, so saving queues a bake for those used. They stay out of the
+- **Download-only files (`preview_skipped`)** have no GLB, so picking one on the setup page (or saving) queues a bake for it. They stay out of the
   planner. If such a bake fails, only the part gets `processing_error`; the live listing is never failed (`failJob`,
   `rollUpModelStatus` in `proxyBake/queue.ts`).
 - **Look:** dark stand with shadows; each choice has its own colour (`groupColours`/`partColour` in `utils/modelOptions.ts`),

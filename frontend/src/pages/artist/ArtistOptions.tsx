@@ -19,7 +19,7 @@ import { figureFiles, headSprueFiles, mirrorPlacements, suggestOptions } from '.
 const OptionsViewer = React.lazy(() => import('../../components/options/OptionsViewer'))
 
 const EMPTY: OptionsConfig = { base: [], groups: [], placement: {} }
-/** How often to check whether the 3D previews queued by a save are ready. */
+/** How often to check whether the 3D previews being made are ready. */
 const POLL_MS = 15_000
 
 const field = 'h-10 min-w-0 rounded-md border border-border bg-background px-2 text-sm text-foreground'
@@ -98,8 +98,23 @@ const ArtistOptions: React.FC = () => {
   const files = React.useMemo(() => withHeads(listed, config), [listed, config])
   const usedIds = new Set([...config.base, ...config.groups.flatMap((g) => g.options.flatMap((o) => o.partIds))])
   const used = files.filter((f) => usedIds.has(f.id))
-  // Only a save queues previews, so there is nothing to wait for while there are unsaved edits.
-  const waiting = headsWaiting || (!dirty && used.some((f) => !f.glbUrl && !f.error))
+  const [askFailed, setAskFailed] = React.useState(false)
+  const waiting = headsWaiting || (!askFailed && used.some((f) => !f.glbUrl && !f.error))
+
+  // Files start getting their 3D preview as soon as they are picked, so there is something to check before saving.
+  const asked = React.useRef(new Set<string>())
+  const missing = used.filter((f) => !f.glbUrl && !f.error && f.id !== 'primary' && !isHead(f.id)).map((f) => f.id).join()
+  React.useEffect(() => {
+    const ids = missing.split(',').filter((f) => f && !asked.current.has(f))
+    if (!id || !ids.length) return
+    ids.forEach((f) => asked.current.add(f))
+    setAskFailed(false)
+    modelsApi.queueOptionPreviews(id, ids).catch(() => {
+      ids.forEach((f) => asked.current.delete(f))
+      setAskFailed(true)
+      toast.error('Could not start the 3D previews. Saving will try again.')
+    })
+  }, [id, missing])
 
   React.useEffect(() => {
     if (!id || !waiting) return
@@ -229,6 +244,7 @@ const ArtistOptions: React.FC = () => {
     try {
       const { previewsQueued } = await modelsApi.saveOptions(id, next)
       setDirty(false)
+      setAskFailed(false)
       if (!next) { setConfig(EMPTY); setPicks([]); setMovingId(null) }
       setModel(await modelsApi.getModelById(id))
       toast.success(
@@ -479,7 +495,9 @@ const ArtistOptions: React.FC = () => {
               </React.Suspense>
             ) : (
               <p className="flex h-full items-center justify-center px-6 text-center text-sm text-muted-foreground">
-                {shown.length ? 'These files have no 3D preview yet. Save, and we’ll make them.' : 'Pick some files to see them here.'}
+                {!shown.length ? 'Pick some files to see them here.'
+                  : waiting ? 'We’re making 3D previews of these files, usually a minute or two each. They appear here by themselves.'
+                  : 'These files have no 3D preview. Save to try making them again.'}
               </p>
             )}
             {moving && (headPicked || tiltNote) && (
@@ -508,7 +526,7 @@ const ArtistOptions: React.FC = () => {
             <p className="mt-2 text-xs text-amber-700">
               {waiting
                 ? 'Some 3D previews are still being made. This page updates by itself, and buyers only see options that are ready.'
-                : 'Files without a 3D preview are left out until you save and we’ve made one.'}
+                : 'Files without a 3D preview are left out. Save to try making them again.'}
             </p>
           )}
 
