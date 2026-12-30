@@ -24,7 +24,8 @@ export function canUseOptions(user: { role?: string } | null | undefined): boole
   return !OPTIONS_ADMIN_ONLY || user?.role === 'admin'
 }
 
-export interface OptionPlacement { x: number; y: number; z: number; turn: number }
+/** `lean` tips forward, `side` tips left seen from the front; a spare head's own tilt is under its id in `placement`. */
+export interface OptionPlacement { x: number; y: number; z: number; turn: number; lean?: number; side?: number }
 export interface OptionChoice { name: string; partIds: string[] }
 export interface OptionGroup { name: string; defaultIndex: number; options: OptionChoice[] }
 export interface OptionsConfig {
@@ -105,7 +106,7 @@ export function parseOptionsConfig(input: any, known: Set<string>): OptionsConfi
 
   const used = usedParts({ base, groups })
   const placement = cleanPlacements(input.placement, used)
-  for (const [id, p] of Object.entries(placement)) if (!p.x && !p.y && !p.z && !p.turn) delete placement[id]
+  for (const [id, p] of Object.entries(placement)) if (!p.x && !p.y && !p.z && !p.turn && !p.lean && !p.side) delete placement[id]
   const sockets = cleanPlacements(input.sockets, used)
   return { base, groups, placement, ...(Object.keys(sockets).length ? { sockets } : {}) }
 }
@@ -118,6 +119,9 @@ function cleanPlacements(input: unknown, used: Set<string>): Record<string, Opti
       x: cleanNumber(p?.x, MAX_OFFSET_MM), y: cleanNumber(p?.y, MAX_OFFSET_MM), z: cleanNumber(p?.z, MAX_OFFSET_MM),
       turn: cleanNumber(p?.turn, 360),
     }
+    const lean = cleanNumber(p?.lean, 180), side = cleanNumber(p?.side, 180)
+    if (lean) out[id].lean = lean
+    if (side) out[id].side = side
   }
   return out
 }

@@ -5,8 +5,12 @@ import type { TerrainModel } from '../api/types'
 /** Admins only for now; the backend has its own switch of the same name, which is the real lock. */
 export const OPTIONS_ADMIN_ONLY = true
 
+/** Degrees: `lean` tips it forward (minus is back), `side` tips it left as seen from the front. */
+export interface OptionTilt { lean?: number; side?: number }
 /** Nudge for a file that wasn't exported in its assembled position (mm, degrees). */
-export interface OptionPlacement { x: number; y: number; z: number; turn: number }
+export interface OptionPlacement extends OptionTilt { x: number; y: number; z: number; turn: number }
+/** Where the 3D view draws a part. A spare head adds its own tilt to its figure's. */
+export type ShownPlacement = OptionPlacement & { own?: OptionTilt }
 export interface OptionChoice { name: string; partIds: string[] }
 export interface OptionGroup { name: string; defaultIndex: number; options: OptionChoice[] }
 export interface OptionsConfig {
@@ -89,11 +93,37 @@ export function shownPartIds(config: OptionsConfig, picks: number[]): string[] {
 }
 
 /** Where everything on show goes; heads sit on whichever figure is picked. */
-export function placementFor(config: OptionsConfig, ids: string[]): OptionsConfig['placement'] {
+export function placementFor(config: OptionsConfig, ids: string[]): Record<string, ShownPlacement> {
   const figure = headlessFigure(config, ids)
   const heads = figure ? ids.filter(isHead) : []
   if (!figure || !heads.length) return config.placement
-  return { ...config.placement, ...Object.fromEntries(heads.map((id) => [id, config.sockets![figure]])) }
+  return { ...config.placement, ...Object.fromEntries(heads.map((id) => [id, { ...config.sockets![figure], own: config.placement[id] }])) }
+}
+
+type Matrix = number[][]
+const RAD = Math.PI / 180
+const times = (a: Matrix, b: Matrix): Matrix => a.map((r) => b[0].map((_, c) => r.reduce((s, v, k) => s + v * b[k][c], 0)))
+
+/** Side first, then lean, then turn: the order the 3D view uses ('YXZ'). */
+function rotation({ turn, lean = 0, side = 0 }: OptionPlacement): Matrix {
+  const [ct, st, cl, sl, cs, ss] = [turn, lean, side].flatMap((d) => [Math.cos(d * RAD), Math.sin(d * RAD)])
+  return times(times([[ct, 0, st], [0, 1, 0], [-st, 0, ct]], [[1, 0, 0], [0, cl, -sl], [0, sl, cl]]), [[cs, -ss, 0], [ss, cs, 0], [0, 0, 1]])
+}
+
+/** Where a figure's neck ends up when the figure is moved, turned or tipped about its middle. */
+export function carrySocket(socket: OptionPlacement, middle: [number, number, number], was: OptionPlacement, to: OptionPlacement): OptionPlacement {
+  const old = rotation(was)
+  const by = times(rotation(to), old[0].map((_, c) => old.map((r) => r[c])))
+  const from = [socket.x - middle[0] - was.x, socket.y - middle[1] - was.y, socket.z - middle[2] - was.z]
+  const [x, y, z] = by.map((r) => r[0] * from[0] + r[1] * from[1] + r[2] * from[2])
+  const m = times(by, rotation(socket))
+  const round = (n: number) => Math.round(n * 100) / 100 + 0
+  return {
+    x: middle[0] + to.x + x, y: middle[1] + to.y + y, z: middle[2] + to.z + z,
+    turn: round(Math.atan2(m[0][2], m[2][2]) / RAD),
+    lean: round(Math.asin(Math.max(-1, Math.min(1, -m[1][2]))) / RAD),
+    side: round(Math.atan2(m[1][0], m[1][1]) / RAD),
+  }
 }
 
 /** Muted model-paint tones, one per choice, so swapped parts read apart from the rest. */

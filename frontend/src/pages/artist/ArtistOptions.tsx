@@ -10,7 +10,7 @@ import Spinner from '../../components/ui/Spinner'
 import OptionPicker from '../../components/options/OptionPicker'
 import type { PartBox } from '../../components/options/OptionsViewer'
 import {
-  NO_PLACEMENT, buildSummary, groupColours, headlessFigure, isHead, optionParts, partColour, pickedPartIds, placementFor,
+  NO_PLACEMENT, buildSummary, carrySocket, groupColours, headlessFigure, isHead, optionParts, partColour, pickedPartIds, placementFor,
   shownPartIds, withHeads,
   type OptionChoice, type OptionGroup, type OptionPart, type OptionPlacement, type OptionsConfig,
 } from '../../utils/modelOptions'
@@ -20,6 +20,8 @@ const OptionsViewer = React.lazy(() => import('../../components/options/OptionsV
 
 const EMPTY: OptionsConfig = { base: [], groups: [], placement: {} }
 /** How often to check whether the 3D previews queued by a save are ready. */
+/** Degrees per press of a tilt button. */
+const TILT_STEP = 3
 const POLL_MS = 15_000
 
 const field = 'h-10 min-w-0 rounded-md border border-border bg-background px-2 text-sm text-foreground'
@@ -71,6 +73,8 @@ const ArtistOptions: React.FC = () => {
   const [config, setConfig] = React.useState<OptionsConfig>(EMPTY)
   const [picks, setPicks] = React.useState<number[]>([])
   const [movingId, setMovingId] = React.useState<string | null>(null)
+  /** Tipping a spare head: just that head wherever it goes, or whatever head this figure wears. */
+  const [tiltAll, setTiltAll] = React.useState(false)
   const [boxes, setBoxes] = React.useState<Record<string, PartBox>>({})
   const [dirty, setDirty] = React.useState(false)
   const [busy, setBusy] = React.useState(false)
@@ -117,17 +121,9 @@ const ArtistOptions: React.FC = () => {
       const next = { ...c, placement: { ...c.placement, [partId]: at } }
       const socket = c.sockets?.[partId], box = boxes[partId]
       if (!socket || !box) return next
-      // A figure takes its head with it, round its own middle.
-      const was = c.placement[partId] ?? NO_PLACEMENT
-      const mid = { x: (box.min[0] + box.max[0]) / 2, z: (box.min[2] + box.max[2]) / 2 }
-      const dx = socket.x - mid.x - was.x, dz = socket.z - mid.z - was.z
-      const by = ((at.turn - was.turn) * Math.PI) / 180
-      return { ...next, sockets: { ...c.sockets, [partId]: {
-        x: mid.x + at.x + dx * Math.cos(by) + dz * Math.sin(by),
-        y: socket.y + at.y - was.y,
-        z: mid.z + at.z - dx * Math.sin(by) + dz * Math.cos(by),
-        turn: (socket.turn + at.turn - was.turn) % 360,
-      } } }
+      // A figure takes its head with it.
+      const middle = box.min.map((m, i) => (m + box.max[i]) / 2) as [number, number, number]
+      return { ...next, sockets: { ...c.sockets, [partId]: carrySocket(socket, middle, c.placement[partId] ?? NO_PLACEMENT, at) } }
     })
     setDirty(true)
   }
@@ -275,6 +271,19 @@ const ArtistOptions: React.FC = () => {
     })
     setDirty(true)
   }
+  const headPicked = !!moving && isHead(moving.id)
+  const tilted: OptionPlacement = (moving && (headPicked && tiltAll ? figureId && config.sockets?.[figureId] : config.placement[moving.id])) || NO_PLACEMENT
+  const tilt = (lean: number, side: number) => {
+    if (!moving) return
+    const keep = (n: number) => Math.max(-90, Math.min(90, Math.round(n)))
+    const next = { ...tilted, lean: keep(lean), side: keep(side) }
+    if (headPicked && tiltAll) { if (figureId) setSocket(figureId, next) } else setPlacement(moving.id, next)
+  }
+  const tiltNote = [
+    tilted.lean ? `${Math.abs(Math.round(tilted.lean))}° ${tilted.lean > 0 ? 'forward' : 'back'}` : '',
+    tilted.side ? `${Math.abs(Math.round(tilted.side))}° ${tilted.side > 0 ? 'left' : 'right'}` : '',
+  ].filter(Boolean).join(', ')
+
   /** Start a head near the top of the figure, for the artist to drag onto the neck. */
   const addSocket = (fileId: string) => {
     const b = boxes[fileId], p = config.placement[fileId] ?? NO_PLACEMENT
@@ -499,7 +508,7 @@ const ArtistOptions: React.FC = () => {
               <h3 className="text-sm font-semibold text-foreground">Part in the wrong place?</h3>
               <p className="mt-1 text-xs text-muted-foreground">
                 Files saved in their assembled position line up by themselves. For any that don&apos;t, click the part in the
-                3D view and drag it into place. Drag an arrow to raise or lower it, or the ring to turn it.
+                3D view and drag it into place. Drag an arrow to raise or lower it, or the ring to turn it. Use the tilt buttons if it leans.
               </p>
               <select
                 value={moving?.id ?? ''}
@@ -537,6 +546,34 @@ const ArtistOptions: React.FC = () => {
                     <Button type="button" variant="outline" size="sm" onClick={() => moving && setPlacement(moving.id, NO_PLACEMENT)}>
                       Reset position
                     </Button>
+                  )}
+                </div>
+                <div className="mt-4 border-t border-border pt-3">
+                  <p className="text-sm font-medium text-foreground">
+                    Tilt <span aria-live="polite" className="font-normal text-muted-foreground">{tiltNote}</span>
+                  </p>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {([['Forward', 1, 0], ['Back', -1, 0], ['Left', 0, 1], ['Right', 0, -1]] as const).map(([label, lean, side]) => (
+                      <Button
+                        key={label} type="button" variant="outline" size="sm" aria-label={`Tilt ${label.toLowerCase()}`}
+                        onClick={() => tilt((tilted.lean ?? 0) + lean * TILT_STEP, (tilted.side ?? 0) + side * TILT_STEP)}
+                      >
+                        {label}
+                      </Button>
+                    ))}
+                    <Button type="button" variant="outline" size="sm" disabled={!tiltNote} onClick={() => tilt(0, 0)}>
+                      Undo tilt
+                    </Button>
+                  </div>
+                  {headPicked && (
+                    <div role="radiogroup" aria-label="What to tilt" className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-sm text-foreground">
+                      {([[false, 'This head, on every figure'], [true, 'Every head, on this figure']] as const).map(([all, label]) => (
+                        <label key={label} className="flex items-center gap-1.5">
+                          <input type="radio" name="tilt-what" checked={tiltAll === all} onChange={() => setTiltAll(all)} />
+                          {label}
+                        </label>
+                      ))}
+                    </div>
                   )}
                 </div>
               </fieldset>

@@ -4,7 +4,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import { tiltQuaternion } from '../../table-top-terrain-builder/src/core/orientation'
-import { NO_PLACEMENT, isHead, type OptionPlacement } from '../../utils/modelOptions'
+import { NO_PLACEMENT, isHead, type OptionPlacement, type OptionTilt, type ShownPlacement } from '../../utils/modelOptions'
 import { disposePreview, headMeshes, loadPreview, previewLoader } from './previewMeshes'
 
 /** A loaded file's extent (mm) once stood upright, before its own nudge. */
@@ -18,7 +18,7 @@ interface Props {
   caption?: string
   /** Files the buyer looks likely to want next, fetched quietly. */
   preload?: Array<{ id: string; url: string }>
-  placement: Record<string, OptionPlacement>
+  placement: Record<string, ShownPlacement>
   /** The listing's default tilt, so print-oriented files stand upright. */
   pitchDeg: number
   rollDeg: number
@@ -31,6 +31,10 @@ interface Props {
 }
 
 interface Loaded { pivot: THREE.Group; centre: THREE.Vector3; box: THREE.Box3; materials: THREE.MeshStandardMaterial[]; arrivedAt: number }
+
+/** Undoes a head's own tilt, leaving how its figure holds it. */
+const ownTilt = (own?: OptionTilt) => new THREE.Quaternion().setFromEuler(
+  new THREE.Euler(THREE.MathUtils.degToRad(own?.lean ?? 0), 0, THREE.MathUtils.degToRad(own?.side ?? 0), 'YXZ'))
 
 const CLAY = '#b4b8bd'
 const MOVING = '#e0a458'
@@ -178,10 +182,12 @@ export default function OptionsViewer({ name, parts, caption, preload, placement
     const place = (id: string) => {
       const l = loaded.get(id)
       if (!l) return
-      const at = placed[id] ?? NO_PLACEMENT
+      const at: ShownPlacement = placed[id] ?? NO_PLACEMENT
       // Turning is about the file's own middle, so it spins on the spot.
       l.pivot.position.set(l.centre.x + at.x, l.centre.y + at.y, l.centre.z + at.z)
-      l.pivot.rotation.set(0, THREE.MathUtils.degToRad(at.turn), 0)
+      const rad = THREE.MathUtils.degToRad
+      l.pivot.rotation.set(rad(at.lean ?? 0), rad(at.turn), rad(at.side ?? 0), 'YXZ')
+      if (at.own) l.pivot.quaternion.multiply(ownTilt(at.own))
     }
 
     /** Lower newly picked parts into place with a brief glow. True while any is still moving. */
@@ -207,18 +213,20 @@ export default function OptionsViewer({ name, parts, caption, preload, placement
       const l = id ? loaded.get(id) : undefined
       if (!id || !l) return
       const round = (n: number) => Math.round(n * 10) / 10
-      const q = l.pivot.quaternion
-      let turn = Math.round(THREE.MathUtils.radToDeg(2 * Math.atan2(q.y, q.w)))
+      const { own, ...at } = latest.current.placement[id] ?? NO_PLACEMENT as ShownPlacement
+      const q = l.pivot.quaternion.clone().multiply(ownTilt(own).invert())
+      let turn = Math.round(THREE.MathUtils.radToDeg(new THREE.Euler().setFromQuaternion(q, 'YXZ').y))
       const square = Math.round(turn / 90) * 90
       if (turner.dragging && Math.abs(turn - square) <= SQUARE_UP) turn = square
       // Keep to -179..180, so half a turn back is never shown as 270.
       turn = 180 - ((((180 - turn) % 360) + 360) % 360)
       renderer.shadowMap.needsUpdate = true
       latest.current.onMove?.(id, {
+        ...at,
         x: round(l.pivot.position.x - l.centre.x),
         y: round(l.pivot.position.y - l.centre.y),
         z: round(l.pivot.position.z - l.centre.z),
-        turn: turner.dragging ? turn : latest.current.placement[id]?.turn ?? 0,
+        turn: turner.dragging ? turn : at.turn,
       })
     }
     mover.addEventListener('objectChange', report)
