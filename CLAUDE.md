@@ -1390,7 +1390,8 @@ between them on a 3D view ("Build yours" under the photo). Preview only: one pri
 - **Artist setup:** `/artist/models/:id/options` (`ArtistOptions.tsx`), linked from Edit model. How-to video on the page: `public/videos/variant-showcase-tutorial.mp4` via `components/artist/TutorialVideo.tsx` (shared with My Files).
 - **"Create model variant showcase"** button (`utils/suggestOptions.ts`): sorts files into always-shown parts and choices from their NAMES (plain rules,
   no AI service, no cost) and mirrors a stray left/right part from its partner by shape. It only pre-fills the form; the artist checks
-  and saves. Kits with no turret that ship ready-assembled versions swap those whole files; numbered crew become "With crew / No crew". It backs off (says it couldn't) on muddled names. Turrets and crew saved out of place are not positioned: two
+  and saves. Tracked vehicles that also supply loose parts are built from those (`fromSeparateParts`), so skirts, hull, turret,
+  machine gun and antenna each switch by themselves (Centurion Mk.V: 24 versions). Kits with no turret that ship ready-assembled versions swap those whole files; numbered crew become "With crew / No crew". It backs off (says it couldn't) on muddled names. Turrets and crew saved out of place are not positioned: two
   shape-matching methods put the Stuart's turret about 20 mm out.
 - Tested against a local Postgres 16 with the live M3A1 Stuart previews. Not tested: a real worker bake of an option.
 

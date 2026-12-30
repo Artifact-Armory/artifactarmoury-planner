@@ -89,7 +89,104 @@ function labels(names: string[], listing: string): string[] {
   })
 }
 
+/**
+ * A tracked vehicle built from its separate parts rather than the ready-joined files,
+ * so every choice (skirts, hull, turret, machine gun) can change by itself.
+ * Null when the kit isn't one: separate parts are only trusted to sit in place when the
+ * artist also supplies joined files, and a "wheel X4" file is one wheel to print four times.
+ */
+function fromSeparateParts(all: Read[], skippedBefore: string[]): Suggestion | null {
+  const split = all.map((r) => {
+    const names = r.text.split(' - ')
+    return { r, own: names[names.length - 1].replace(/-/g, ' ').trim(), folder: names.slice(0, -1).join(' - ') }
+  })
+  type Piece = (typeof split)[number]
+  if (!split.some((p) => /\bhull\b.*\+/.test(p.own)) || split.some((p) => /^wheels?\b/.test(p.own) && !/without stowage/.test(p.folder))) return null
+  const loose = split.filter((p) => !p.own.includes('+') && !p.r.whole)
+  const used = new Set<string>()
+  const use = (list: Piece[]) => list.map((p) => { used.add(p.r.file.id); return p.r.file.id })
+  const match = (re: RegExp) => loose.filter((p) => re.test(p.own) && !/without stowage/.test(p.folder))
+
+  const tracks = match(/^tracks? (l|r|left|right)$/)
+  if (tracks.length !== 2 || tracks[0].r.side === tracks[1].r.side) return null
+  const base = use(tracks)
+
+  /** Every version of the hull or turret, plainest first. */
+  const versions = (kind: 'hull' | 'turret'): { options: OptionGroup['options']; found: boolean } => {
+    const list = loose.filter((p) => p.own.split(' ')[0] === kind && !/^\w+ hatch$/.test(p.own))
+    const turretHasHatch = loose.some((p) => /^turret\b.*without hatch/.test(p.own))
+    const hatches = match(kind === 'hull' ? /^(hull )?hatch$/ : /^(turret )?hatch( left| right)?$/)
+      .filter((p) => p.own.startsWith(kind) || p.folder === 'turret' || (kind === 'turret') === turretHasHatch)
+    const seen = list.flatMap((p) => {
+      const bare = /without stowage/.test(`${p.folder} ${p.own}`)
+      const open = /open(ed)? hatch/.test(p.own)
+      const noHatch = /without hatch/.test(p.own)
+      const rest = p.own.replace(/^\w+/, '').replace(/(with )?open(ed)? hatch|without hatch|(option )?without stowage|\b\d\b/g, '').trim()
+      if (rest && !/^(\w+ )?(pose|position|up|down)$/.test(rest)) return []
+      // The same part with the hatch as its own file adds nothing, unless it is the only stripped one.
+      if (noHatch && !bare) return []
+      const from = p.folder.replace(/option without stowage|open hatch|\b(hull|turret|option)\b|-(?= |$)/g, '').trim()
+      // The artist's own spelling of what makes it different ("Mk.11").
+      // A version with further loose files of its own isn't complete by itself.
+      if (from && loose.some((o) => o.folder === p.folder && !/^(hull|turret|hatch)\b/.test(o.own))) return []
+      const name = from && (p.r.file.name.match(/\b\S*\d\S*(?= option)/i)?.[0] ?? from)
+      return [{ p, bare, open, label: [name, rest].filter(Boolean).join(' '), ids: noHatch ? [p, ...hatches] : [p] }]
+    })
+    const plain = seen.filter((v) => !v.bare && !v.open && !v.label)
+    if (plain.length !== 1) return { options: [], found: false }
+    const standard = seen.some((v) => v.open) ? 'Closed hatch' : seen.some((v) => v.bare) ? 'With stowage' : 'Standard'
+    const rank = (v: (typeof seen)[number]) => (v === plain[0] ? 0 : v.label ? 2 : v.open ? 1 : 3)
+    const options = [...seen].sort((a, b) => rank(a) - rank(b)).map((v) => ({
+      name: capital([v.label, v.open ? 'open hatch' : '', v.bare ? 'no stowage' : ''].filter(Boolean).join(', ')) || standard,
+      partIds: use(v.ids),
+    }))
+    return { options, found: new Set(options.map((o) => o.name)).size === options.length }
+  }
+
+  const groups: OptionGroup[] = []
+  const add = (name: string, options: OptionGroup['options']) => {
+    if (options.length === 1) base.push(...options[0].partIds)
+    else if (options.length) groups.push({ name, defaultIndex: 0, options })
+  }
+  const extra = (name: string, list: Piece[]) => add(name, [{ name: 'Fitted', partIds: use(list) }, { name: 'None', partIds: [] }])
+
+  const skirts = match(/\b(skirts?|shields?|schurzen)\b.*\b(left|right|l|r)$|^(left|right) (side )?skirt/)
+  if (skirts.length === 2) extra(skirts.some((p) => /shield/.test(p.own)) ? 'Side shields' : 'Side skirts', skirts)
+  const hull = versions('hull')
+  if (!hull.found) return null
+  add('Hull', hull.options)
+  if (loose.some((p) => /^turret\b/.test(p.own))) {
+    const turret = versions('turret')
+    if (!turret.found) return null
+    add('Turret', turret.options)
+  }
+  // The main gun always goes on; a roof machine gun or antenna is the buyer's choice.
+  const guns = match(/^(cannon|barrel|gun|mortar)\b/)
+  if (guns.length === 1) base.push(...use(guns))
+  const mg = match(/^(mg\s?\d*|machine gun)\b/)
+  if (mg.length === 1) extra('Machine gun', mg)
+  const antenna = match(/^antennas?\b/)
+  if (antenna.length === 1) extra('Antenna', antenna)
+  if (!groups.length) return null
+
+  // Joined files, loose tools and spare hatches repeat what is already shown.
+  const repeats = (p: Piece) => p.own.includes('+') || p.r.whole || /without (stowage|hatch|pins)/.test(p.r.text) || /\bhatch\b/.test(p.own)
+  const left = split.filter((p) => !used.has(p.r.file.id))
+  return {
+    config: { base, groups, placement: {} },
+    skipped: [...skippedBefore, ...left.filter(repeats).map((p) => p.r.file.id)],
+    unsure: left.filter((p) => !repeats(p)).map((p) => p.r.file.id),
+  }
+}
+
+const combinations = (s: Suggestion) => s.config.groups.reduce((n, g) => n * g.options.length, 1)
+
 export function suggestOptions(files: OptionPart[], listing = ''): Suggestion {
+  const joined = suggestFromFiles(files, listing)
+  return joined.separate && combinations(joined.separate) >= combinations(joined.main) ? joined.separate : joined.main
+}
+
+function suggestFromFiles(files: OptionPart[], listing: string): { main: Suggestion; separate: Suggestion | null } {
   const skipped: string[] = []
   const skip = (r: Read) => { skipped.push(r.file.id); return false }
   const plainName = (r: Read) => r.text.replace(SUPPORTED, ' ').replace(COPY, ' ').replace(/[^a-z0-9+]+/g, ' ').trim()
@@ -102,7 +199,8 @@ export function suggestOptions(files: OptionPart[], listing = ''): Suggestion {
   all = all.filter((r) => (!SUPPORTED.test(r.text) && !COPY.test(r.text)) || (!plain.has(plainName(r)) && !COPY.test(r.text) && !/ - supported - /.test(r.text) && !/^supported/.test(r.text)) || skip(r))
 
   const empty: Suggestion = { config: { base: [], groups: [], placement: {} }, skipped, unsure: [] }
-  if (all.length < 2) return empty
+  if (all.length < 2) return { main: empty, separate: null }
+  const separate = fromSeparateParts(all, [...skipped])
 
   // A hull that needs separate tracks, and its tracks, only repeat a hull that already has them.
   const fullHulls = all.filter((r) => r.kinds[0] === 'Hull' && !r.bare || r.kinds.includes('Hull') && r.kinds.includes('Track'))
@@ -161,8 +259,8 @@ export function suggestOptions(files: OptionPart[], listing = ''): Suggestion {
   }
   // Nothing holds the choices together: loose figures or scenery, not a kit.
   // Better to ask than to show a wrong build.
-  if (muddled || (!versions && !slots.has('Hull') && !slots.has('Walls'))) return { ...empty, unsure: all.map((r) => r.file.id) }
-  return { config: { base, groups, placement: {} }, skipped, unsure }
+  if (muddled || (!versions && !slots.has('Hull') && !slots.has('Walls'))) return { main: { ...empty, unsure: all.map((r) => r.file.id) }, separate }
+  return { main: { config: { base, groups, placement: {} }, skipped, unsure }, separate }
 }
 
 type Box = { min: [number, number, number]; max: [number, number, number] }
