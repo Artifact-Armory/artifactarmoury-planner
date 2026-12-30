@@ -109,6 +109,8 @@ export function suggestOptions(files: OptionPart[], listing = ''): Suggestion {
   if (fullHulls.length && all.some((r) => r.kinds.includes('Track'))) {
     all = all.filter((r) => !((r.kinds.includes('Hull') && r.bare) || (r.kinds.length === 1 && r.kinds[0] === 'Track')) || skip(r))
   }
+  // Loose tools, ropes and wheels that go with a stripped-down hull or turret are already on the full one.
+  all = all.filter((r) => !/\bwithout stowage\b/.test(r.text) || r.kinds.some((k) => k === 'Hull' || k === 'Turret') || skip(r))
   // Joined files ("turret+barrel+MG") stand in for their loose pieces.
   for (const big of [...all].filter((r) => r.kinds.length > 1).sort((a, b) => b.kinds.length - a.kinds.length)) {
     if (!all.includes(big)) continue
