@@ -4,12 +4,16 @@ import toast from 'react-hot-toast'
 import { authApi } from '../../api/endpoints/auth'
 import { emailPrefsApi } from '../../api/endpoints/emailPrefs'
 import { useAuthStore } from '../../store/authStore'
+import { useBasketReminderStore } from '../../store/basketReminderStore'
 import Input from '../../components/ui/Input'
 import Button from '../../components/ui/Button'
 
 const UserProfile: React.FC = () => {
   const { user, setUser, setTokens } = useAuthStore()
   const [followUpdates, setFollowUpdates] = React.useState<boolean | null>(null)
+  const basketReminders = useBasketReminderStore((s) => s.enabled)
+  const setBasketReminders = useBasketReminderStore((s) => s.setEnabled)
+  const loadBasketReminders = useBasketReminderStore((s) => s.load)
   const [displayName, setDisplayName] = React.useState(user?.name ?? '')
   const [savingName, setSavingName] = React.useState(false)
   const [currentPassword, setCurrentPassword] = React.useState('')
@@ -33,6 +37,19 @@ const UserProfile: React.FC = () => {
       toast.success(next ? 'Artist update emails on' : 'Artist update emails off')
     } catch {
       setFollowUpdates(!next)
+      toast.error('Could not save your preference')
+    }
+  }
+
+  React.useEffect(() => {
+    if (user?.id) void loadBasketReminders(user.id)
+  }, [user?.id, loadBasketReminders])
+
+  const toggleBasketReminders = async (next: boolean) => {
+    try {
+      await setBasketReminders(next)
+      toast.success(next ? 'Basket reminders on' : 'Basket reminders off')
+    } catch {
       toast.error('Could not save your preference')
     }
   }
@@ -197,6 +214,21 @@ const UserProfile: React.FC = () => {
             <span className="block text-muted-foreground">
               Email me when an artist I follow releases a new model or starts a sale. You'll still see
               these in your notifications on the site.
+            </span>
+          </span>
+        </label>
+        <label className="mt-4 flex cursor-pointer items-start gap-3 text-sm">
+          <input
+            type="checkbox"
+            className="mt-1"
+            checked={basketReminders ?? false}
+            disabled={basketReminders === null}
+            onChange={(e) => toggleBasketReminders(e.target.checked)}
+          />
+          <span>
+            <span className="font-medium text-foreground">Basket reminders</span>
+            <span className="block text-muted-foreground">
+              Email me once if I leave something in my basket for a day.
             </span>
           </span>
         </label>

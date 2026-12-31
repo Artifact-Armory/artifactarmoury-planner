@@ -144,7 +144,7 @@ async function issueVerificationEmail(user: {
 // ============================================================================
 
 router.post('/register', authRateLimit, asyncHandler(async (req, res) => {
-  const { email, password, displayName, marketingEmails } = req.body;
+  const { email, password, displayName, marketingEmails, basketReminders } = req.body;
 
   // Validate input
   if (!email || !password || !displayName) {
@@ -176,10 +176,12 @@ router.post('/register', authRateLimit, asyncHandler(async (req, res) => {
   const result = await db.query(
     // marketingEmails is the optional, unticked-by-default sign-up box: consent to
     // emails about artists they follow. Only an explicit true counts.
-    `INSERT INTO users (email, password_hash, display_name, role, email_follow_updates, marketing_consent_at)
-     VALUES ($1, $2, $3, 'customer', $4, CASE WHEN $4 THEN CURRENT_TIMESTAMP END)
+    // basketReminders (094) is the opposite: on unless they ticked the opt-out box.
+    `INSERT INTO users (email, password_hash, display_name, role, email_follow_updates, marketing_consent_at,
+                        email_basket_reminders)
+     VALUES ($1, $2, $3, 'customer', $4, CASE WHEN $4 THEN CURRENT_TIMESTAMP END, $5)
      RETURNING id, email, display_name, role, created_at`,
-    [email.toLowerCase(), passwordHash, sanitizeString(displayName), marketingEmails === true]
+    [email.toLowerCase(), passwordHash, sanitizeString(displayName), marketingEmails === true, basketReminders !== false]
   );
 
   const user = result.rows[0];

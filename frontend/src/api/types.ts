@@ -42,6 +42,8 @@ export interface RegisterRequest {
   inviteCode?: string
   /** Optional sign-up box: consent to emails about artists the user follows. */
   marketingEmails?: boolean
+  /** false = ticked the sign-up box to opt out of basket reminder emails. */
+  basketReminders?: boolean
 }
 
 export interface AuthResponse {

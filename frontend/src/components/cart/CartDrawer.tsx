@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom'
 import { X, Trash2 } from 'lucide-react'
 import Button from '../ui/Button'
 import { useCartStore, cartKey } from '../../store/cartStore'
+import BasketReminderToggle from './BasketReminderToggle'
 import PriceDisplay from '../models/PriceDisplay'
 import { useTaxStore, grossFromLines } from '../../store/taxStore'
 import { formatPrice } from '../../utils/format'
@@ -167,6 +168,7 @@ const CartDrawer: React.FC = () => {
             Digital STL downloads. Files unlock in your account straight after payment; nothing is shipped.
             {!isAuthenticated && ' You\'ll be asked to sign in or create a free account at checkout.'}
           </p>
+          {items.length > 0 && <BasketReminderToggle className="mt-3" />}
           <Button
             className="mt-4 w-full"
             disabled={items.length === 0}

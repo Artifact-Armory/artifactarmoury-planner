@@ -63,7 +63,7 @@ Owner full-fidelity GLBs (041) are on by default; knobs are `FULL_GLB_ENABLED` (
   `{rows:[]}` for everything, so routes doing `rows[0].x` crash — guard them).
 - `cd frontend && npm run dev` (Vite on :3000). `npm run typecheck` in each project.
 - Migrations: `backend/db/migrations/*.sql`, run by `scripts/migrate.ts` against
-  `DATABASE_URL` (skipped when `DB_MOCK`). Current: **001–078**.
+  `DATABASE_URL` (skipped when `DB_MOCK`). Current: **001–094**.
 
 ## Seller upload → anti-theft pipeline (built this session)
 1. **Upload (async, preferred):** browser presigns (`POST /api/uploads/presign`,
@@ -1409,6 +1409,18 @@ between them on a 3D view ("Build yours" under the photo). Preview only: one pri
   by itself. Tuned on 28 mm figures by Des Tranchées Aux Barricades: 91/91 heads on 12 sprues, 30/30 necks, 0 false necks on the 6 figures
   that already have heads. A listing's own first file is skipped when its preview is an assembled scene. `npm run test:heads` (frontend).
 - Tested against a local Postgres 16 with the live M3A1 Stuart previews. Not tested: a real worker bake of an option.
+
+## Basket reminder emails (built 2026-12-30, migration 094)
+One email to a signed-in shopper who left items in the basket for 24 h. **On unless they opt out**
+(`users.email_basket_reminders`, default true, existing accounts included; Callum's decision). Opt-out box at sign-up, switch in the
+cart drawer, checkout and Profile settings, link in every email. The followed-artists emails stay opt-in.
+- The basket normally lives only in the browser. `components/cart/BasketSync.tsx` copies it to `saved_baskets` (`PUT /api/cart/saved`)
+  only while reminders are on; the server refuses to store it otherwise. Turning reminders off deletes it.
+- `services/basketReminders.ts` runs every 15 min on the API server. Max one email per basket and one a week; needs a verified email;
+  skips items the person can't buy (keep `buyableLines` in step with `POST /orders`). `basket_reminder_log` is claimed before sending.
+- The email link is `/checkout?basket=saved`, which refills the basket on any device. No prices in the email (VAT depends on country).
+- Knobs: `BASKET_REMINDERS_ENABLED=false` stops the emails, `BASKET_REMINDER_DELAY_HOURS` (24), `BASKET_REMINDER_GAP_DAYS` (7).
+- Tested against a local Postgres 16 and in a browser; no real email has been sent through Resend.
 
 ## Gotchas that have already bitten us
 - **Postgres string numerics:** `DECIMAL`/`NUMERIC`/`AVG()`/`COUNT()` come back as

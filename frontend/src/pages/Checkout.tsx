@@ -11,6 +11,8 @@ import {
   CreatedOrder,
   PaymentMethodChoice,
 } from '../api/endpoints/orders'
+import { cartApi } from '../api/endpoints/cart'
+import BasketReminderToggle from '../components/cart/BasketReminderToggle'
 import { promoCodesApi, PromoValidationResult } from '../api/endpoints/promoCodes'
 import { formatPrice } from '../utils/format'
 import LocalPriceNote from '../components/common/LocalPriceNote'
@@ -68,6 +70,21 @@ const Checkout: React.FC = () => {
   React.useEffect(() => {
     void useCartStore.getState().syncPrices()
   }, [])
+
+  // The reminder email links here with ?basket=saved: put back anything missing, so it
+  // also works on a different device from the one the basket was filled on.
+  const restoreSaved = searchParams.get('basket') === 'saved'
+  const [restoring, setRestoring] = React.useState(restoreSaved)
+  React.useEffect(() => {
+    if (!restoreSaved || !user?.id) return
+    cartApi.getSaved()
+      .then((saved) => {
+        const cart = useCartStore.getState()
+        saved.forEach((i) => { if (!cart.hasItem(i.kind, i.id)) cart.addItem(i, false) })
+      })
+      .catch(() => {})
+      .finally(() => setRestoring(false))
+  }, [restoreSaved, user?.id])
 
   const [phase, setPhase] = React.useState<'review' | 'pay'>('review')
   const [order, setOrder] = React.useState<CreatedOrder | null>(null)
@@ -305,7 +322,7 @@ const Checkout: React.FC = () => {
 
       {items.length === 0 ? (
         <div className="mt-10 rounded-lg border border-dashed border-border bg-card p-12 text-center">
-          <p className="text-foreground font-medium">Your cart is empty</p>
+          <p className="text-foreground font-medium">{restoring ? 'Loading your basket…' : 'Your cart is empty'}</p>
           <Link to="/browse" className="mt-4 inline-flex rounded-md bg-primary/10 px-4 py-2 text-sm font-medium text-primary hover:bg-primary/20">
             Browse models
           </Link>
@@ -530,6 +547,8 @@ const Checkout: React.FC = () => {
                     Pay by card or PayPal — choose on the next step.
                   </p>
                 )}
+
+                <BasketReminderToggle className="mt-4" />
 
                 <label className="mt-4 flex cursor-pointer items-start gap-2 text-xs text-muted-foreground">
                   <input

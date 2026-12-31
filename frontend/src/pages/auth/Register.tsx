@@ -19,6 +19,7 @@ type FormValues = {
   password: string
   confirmPassword: string
   marketingEmails: boolean
+  noBasketReminders: boolean
 }
 
 // Must mirror the backend rules (validatePassword): 8+ chars, one upper, one
@@ -46,6 +47,7 @@ const Register: React.FC = () => {
         password: values.password,
         displayName: values.displayName,
         marketingEmails: !!values.marketingEmails,
+        basketReminders: !values.noBasketReminders,
       })
       setAuth({ user: res.user, token: res.accessToken, refreshToken: res.refreshToken })
       toast.success('Account created. We\'ve emailed you a link to verify your address.')
@@ -117,6 +119,13 @@ const Register: React.FC = () => {
               <span>
                 Email me when artists I follow release new models or start sales (optional — you can
                 change this any time in your account settings).
+              </span>
+            </label>
+            <label className="flex cursor-pointer items-start gap-2 text-sm text-muted-foreground">
+              <input type="checkbox" className="mt-0.5" {...register('noBasketReminders')} />
+              <span>
+                If you leave something in your basket, we&apos;ll email you one reminder. Tick here if you
+                don&apos;t want these.
               </span>
             </label>
             <Button type="submit" className="w-full" loading={isSubmitting}>

@@ -4,7 +4,7 @@ import LegalLayout, { LegalSection } from './LegalLayout'
 
 const PrivacyPolicy: React.FC = () => {
   return (
-    <LegalLayout title="Privacy Policy" updated="23 December 2026">
+    <LegalLayout title="Privacy Policy" updated="30 December 2026">
       <LegalSection heading="1. Who we are">
         <p>
           Artifact Armoury (“we”, “us”, “our”) is the trading name of{' '}
@@ -38,6 +38,11 @@ const PrivacyPolicy: React.FC = () => {
             references, the billing address and country you give us at checkout (used to
             calculate VAT and required by our payment provider), and, for artists, payout
             details held by our payment processor.
+          </li>
+          <li>
+            <strong>Saved basket</strong> — while you are signed in, unless you have turned
+            basket reminders off: which models and bundles are in your basket, and when it last
+            changed.
           </li>
           <li>
             <strong>Content you upload</strong> — for artists, the model files, images,
@@ -88,7 +93,9 @@ const PrivacyPolicy: React.FC = () => {
             <strong>Needed to provide what you asked for</strong> — your sign-in token, your
             cart, your chosen country (so prices include the right VAT), a note that you
             have seen a one-off notice, and your planner preferences. These stay on your
-            device until you clear them or sign out, and need no consent.
+            device until you clear them or sign out, and need no consent. (While you are
+            signed in we also keep a copy of your basket on our servers, unless you have turned
+            basket reminders off: see section 4.)
           </li>
           <li>
             <strong>Usage analytics</strong> — random identifiers kept in your browser: one
@@ -131,7 +138,8 @@ const PrivacyPolicy: React.FC = () => {
           downloads, calculate and charge the correct tax, prevent fraud and piracy,
           moderate uploads and disputes, provide customer support, send service
           communications (order confirmations, download links, security notices) and,
-          where you have opted in, marketing emails (see below), and to meet our legal and
+          where you have opted in, marketing emails about artists you follow, and basket
+          reminders unless you have opted out (see below for both), and to meet our legal and
           tax obligations. You can opt out of marketing emails at any time via the
           unsubscribe link in the email or your account settings — this does not affect
           service emails, which we send regardless.
@@ -151,6 +159,15 @@ const PrivacyPolicy: React.FC = () => {
           they publish several models at once. Separately, you will always see these
           updates as in-site notifications while signed in — those are not emails and are
           not affected by this setting.
+        </p>
+        <p>
+          <strong>Basket reminders.</strong> If you are signed in and leave items in your basket for
+          about a day, we email you one reminder about them, and at most one a week. To do this
+          we save a copy of your basket while you are signed in. These reminders are on unless
+          you turn them off. You can opt out when you create your account, in your basket, at
+          checkout, in your account settings, or with the link in every reminder, and we then
+          delete the saved basket. Our lawful basis is our <strong>legitimate interest</strong>{' '}
+          in helping you finish an order you started. You can object at any time by opting out.
         </p>
         <p>
           <strong>Artist applications.</strong> We use application data to review your
@@ -185,6 +202,7 @@ const PrivacyPolicy: React.FC = () => {
               <tr className="border-b"><td className="py-2 pr-4">Anti-piracy watermarking and re-upload detection</td><td className="py-2">Legitimate interests (see below)</td></tr>
               <tr className="border-b"><td className="py-2 pr-4">Saving and sharing your table planner layouts</td><td className="py-2">Contract</td></tr>
               <tr className="border-b"><td className="py-2 pr-4">Reviewing artist applications</td><td className="py-2">Steps at your request before entering a contract</td></tr>
+              <tr className="border-b"><td className="py-2 pr-4">Saving your basket and emailing you a reminder about it</td><td className="py-2">Legitimate interests in helping you finish an order you started; you can opt out at any time</td></tr>
               <tr><td className="py-2 pr-4">Marketing emails about artists you follow</td><td className="py-2">Consent, which you can withdraw at any time</td></tr>
             </tbody>
           </table>
@@ -256,7 +274,7 @@ const PrivacyPolicy: React.FC = () => {
           <li>
             <strong>Resend</strong> — our email provider, to send order confirmations,
             account and support emails and, where you have opted in, emails about artists
-            you follow.
+            you follow, and basket reminders unless you have opted out.
           </li>
           <li>
             <strong>Railway and Cloudflare</strong> — our hosting, database and file-storage
@@ -308,6 +326,7 @@ const PrivacyPolicy: React.FC = () => {
           <li><strong>Contact-form messages and attachments</strong> — 2 years from your last message to us.</li>
           <li><strong>Security logs and rate-limit data</strong> — up to 90 days, longer only if tied to an investigation.</li>
           <li><strong>Usage analytics</strong> — event-level data for up to 13 months, then only aggregate counts with no link to you.</li>
+          <li><strong>Saved baskets</strong> — until you empty the basket or turn reminders off, or 30 days after you last changed it.</li>
           <li><strong>Saved table layouts</strong> — until you delete them or close your account.</li>
           <li><strong>Artist applications</strong> — kept for as long as your artist account exists if approved; if unsuccessful, 12 months from our decision (to answer follow-ups and recognise repeat applications), then deleted along with your portfolio images.</li>
         </ul>

@@ -45,6 +45,8 @@ CREATE TABLE users (
     -- Default OFF: only users who opted in (sign-up box or profile toggle) get them.
     email_follow_updates BOOLEAN NOT NULL DEFAULT false,
     marketing_consent_at TIMESTAMP,
+    -- Opt-OUT switch for the "you left something in your basket" email (migration 094).
+    email_basket_reminders BOOLEAN NOT NULL DEFAULT true,
     -- Email verification + password reset: only the SHA-256 HASH of the token is
     -- stored, never the raw token. See migration 024.
     email_verification_token VARCHAR(64),
@@ -1236,6 +1238,21 @@ CREATE TABLE IF NOT EXISTS follower_email_log (
 );
 CREATE INDEX IF NOT EXISTS idx_follower_email_log_lookup
     ON follower_email_log (follower_id, artist_id, kind, sent_at DESC);
+
+-- Basket reminder emails (migration 094): only for users with email_basket_reminders on.
+CREATE TABLE IF NOT EXISTS saved_baskets (
+    user_id UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    items JSONB NOT NULL,                                  -- [{kind:'model'|'bundle', id}], sorted
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP -- when the CONTENTS last changed
+);
+CREATE INDEX IF NOT EXISTS idx_saved_baskets_updated ON saved_baskets (updated_at);
+
+-- Kept apart from saved_baskets so emptying and refilling a basket can't reset the limit
+-- on how often one person is emailed.
+CREATE TABLE IF NOT EXISTS basket_reminder_log (
+    user_id UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    sent_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
 
 -- In-app artist applications (migration 068). An admin approves (mints a
 -- single-use invite code and emails it) or rejects (emails the reason).

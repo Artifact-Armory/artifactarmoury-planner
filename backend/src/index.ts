@@ -61,6 +61,7 @@ import { startReleaseScheduler } from './services/releases';
 import { startPayoutScheduler } from './services/payouts';
 import { startIntroCommissionScheduler } from './services/introCommission';
 import { startNotificationCleanupScheduler } from './services/notificationCleanup';
+import { startBasketReminderScheduler } from './services/basketReminders';
 import { startAnalyticsRollupScheduler } from './services/analyticsRollup';
 import { startFullGlbInlineDrainer } from './services/fullGlb/inline';
 import { startQueueAlarmScheduler } from './services/queueAlarm';
@@ -268,6 +269,9 @@ async function startServer() {
 
     // Revert any artist's introductory commission rate once its window has lapsed.
     startIntroCommissionScheduler();
+
+    // Email signed-in people who left items in their basket (one reminder, a day later).
+    startBasketReminderScheduler();
 
     // Delete notifications 12 hours after they were read.
     startNotificationCleanupScheduler();

@@ -9,8 +9,10 @@
 
 import { Router } from 'express'
 import { db } from '../db'
+import { authenticate } from '../middleware/auth'
 import { asyncHandler, ValidationError } from '../middleware/error'
 import { annotateModelsWithSales, annotateBundlesWithSales } from '../services/sales'
+import { getSavedBasket, saveBasket } from '../services/basketReminders'
 
 const router = Router()
 
@@ -70,6 +72,28 @@ router.post(
     }
 
     res.json({ prices: out })
+  }),
+)
+
+// The signed-in shopper's basket, saved so a reminder email can be sent and its link can
+// refill the basket on another device. Not stored for people who switched reminders off
+// (saveBasket ignores them). An empty list deletes it.
+router.put(
+  '/saved',
+  authenticate,
+  asyncHandler(async (req, res) => {
+    const items = req.body?.items
+    if (!Array.isArray(items)) throw new ValidationError('items must be an array')
+    if (items.length > MAX_LINES) throw new ValidationError('Too many items')
+    res.json({ saved: await saveBasket((req as any).userId, items) })
+  }),
+)
+
+router.get(
+  '/saved',
+  authenticate,
+  asyncHandler(async (req, res) => {
+    res.json({ items: await getSavedBasket((req as any).userId) })
   }),
 )
 

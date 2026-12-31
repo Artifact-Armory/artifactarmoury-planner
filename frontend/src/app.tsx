@@ -8,6 +8,7 @@ import { authApi } from './api/endpoints/auth';
 import { Toaster } from 'react-hot-toast';
 
 // Layouts
+import BasketSync from './components/cart/BasketSync';
 import MainLayout from './components/layout/MainLayout';
 import DashboardLayout from './components/layout/DashboardLayout';
 
@@ -169,6 +170,7 @@ function App() {
     <ErrorBoundary>
       <QueryClientProvider client={queryClient}>
         <BrowserRouter>
+          <BasketSync />
           <Toaster
             position="top-center"
             toastOptions={{
