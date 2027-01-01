@@ -1083,7 +1083,8 @@ router.get('/sets',
       `SELECT m.id, m.name, m.base_price, m.thumbnail_path, m.primary_thumbnail_path, m.artist_id,
               m.glb_file_path, m.width, m.depth, m.height, m.default_pitch_deg, m.default_roll_deg,
               m.primary_group_name, m.primary_part_name, m.render_thumbnail_path,
-              (SELECT u.sales_disabled FROM users u WHERE u.id = m.artist_id) AS sales_disabled
+              (m.preview_only OR (SELECT u.sales_disabled FROM users u WHERE u.id = m.artist_id)) AS sales_disabled,
+              m.preview_only, m.kickstarter_url
        FROM models m
        WHERE m.part_count > 1 AND m.status = 'published' AND m.visibility = 'public'
          AND m.show_in_planner = true
@@ -1193,6 +1194,8 @@ router.get('/sets',
         thumbnail_path: m.thumbnail_path,
         artist_id: m.artist_id,
         sales_disabled: Boolean(m.sales_disabled),
+        preview_only: Boolean(m.preview_only),
+        kickstarter_url: m.kickstarter_url ?? null,
         default_pitch_deg: m.default_pitch_deg,
         default_roll_deg: m.default_roll_deg,
         primary_group_name: m.primary_group_name ?? null,
@@ -1245,7 +1248,8 @@ router.get('/planner-assets',
     if (ids.length === 0) { res.json({ models: [] }); return; }
     const models = (await db.query(
       `SELECT m.id, m.name, m.tags, (m.glb_file_path IS NOT NULL) AS has_glb, m.thumbnail_path,
-              m.width, m.depth, m.height, m.base_price, m.artist_id, m.default_pitch_deg, m.default_roll_deg, u.artist_name, u.sales_disabled
+              m.width, m.depth, m.height, m.base_price, m.artist_id, m.default_pitch_deg, m.default_roll_deg, u.artist_name,
+              (u.sales_disabled OR m.preview_only) AS sales_disabled, m.preview_only, m.kickstarter_url
        FROM models m JOIN users u ON u.id = m.artist_id
        WHERE m.id = ANY($1::uuid[]) AND m.part_count = 1 AND m.glb_file_path IS NOT NULL`,
       [ids]
@@ -1266,7 +1270,8 @@ router.get('/:id',
     const result = await db.query(
       `SELECT
         m.*,
-        u.artist_name, u.artist_slug, u.artist_bio, u.artist_url, u.sales_disabled,
+        u.artist_name, u.artist_slug, u.artist_bio, u.artist_url,
+        (u.sales_disabled OR m.preview_only) AS sales_disabled,
         COUNT(DISTINCT r.id) as review_count,
         COALESCE(AVG(r.rating), 0) as average_rating,
         COUNT(DISTINCT f.id) as favorite_count

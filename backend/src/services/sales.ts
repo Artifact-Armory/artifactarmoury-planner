@@ -228,7 +228,7 @@ export async function getFeaturedSaleItems(perArtist = 2, limit = 24): Promise<a
        ON (a.scope = 'model' AND m.id = a.target_id)
        OR (a.scope = 'portfolio' AND m.artist_id = a.artist_id)
      JOIN users u ON m.artist_id = u.id
-     WHERE m.status = 'published' AND m.visibility = 'public'
+     WHERE m.status = 'published' AND m.visibility = 'public' AND m.preview_only = false
      ORDER BY a.ends_at ASC, m.sale_count DESC`,
   )
 

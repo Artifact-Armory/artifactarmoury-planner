@@ -99,7 +99,7 @@ async function buyableLines(userId: string, items: BasketRef[]): Promise<BasketL
             COALESCE(NULLIF(a.artist_name, ''), a.display_name) AS artist_name
        FROM models m JOIN users a ON a.id = m.artist_id
       WHERE m.id = ANY($1::uuid[]) AND m.status = 'published'
-        AND a.sales_disabled = false AND m.artist_id <> $2
+        AND a.sales_disabled = false AND m.preview_only = false AND m.artist_id <> $2
         AND NOT EXISTS (
               SELECT 1 FROM order_items oi JOIN orders o ON o.id = oi.order_id
                WHERE oi.model_id = m.id AND o.user_id = $2
@@ -114,7 +114,7 @@ async function buyableLines(userId: string, items: BasketRef[]): Promise<BasketL
         AND a.sales_disabled = false AND b.artist_id <> $2
         AND NOT EXISTS (
               SELECT 1 FROM bundle_items bi JOIN models m ON m.id = bi.model_id
-               WHERE bi.bundle_id = b.id AND m.status IN ('archived', 'flagged', 'deleted'))
+               WHERE bi.bundle_id = b.id AND (m.preview_only OR m.status IN ('archived', 'flagged', 'deleted')))
         AND EXISTS (
               SELECT 1 FROM bundle_items bi
                WHERE bi.bundle_id = b.id AND NOT EXISTS (

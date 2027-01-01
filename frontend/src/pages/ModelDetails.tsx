@@ -11,6 +11,7 @@ import type { TerrainModel } from '../api/types'
 import Spinner from '../components/ui/Spinner'
 import Button from '../components/ui/Button'
 import PriceDisplay from '../components/models/PriceDisplay'
+import KickstarterLink from '../components/models/KickstarterLink'
 import { useCartStore } from '../store/cartStore'
 import { useGrossPrice } from '../store/taxStore'
 import { useAuthStore } from '../store/authStore'
@@ -590,6 +591,7 @@ const ModelDetails: React.FC = () => {
             // A "group" listing sells several named models as one product; a plain
             // set is one piece that prints in several parts.
             const isGroup = components.length > 1
+            const setSaleNote = model.previewOnly ? '' : ' — buy once and download them all as a ZIP'
             return (
               <section className="rounded-2xl bg-card p-6 shadow-xs">
                 <div className="flex items-center gap-2">
@@ -602,8 +604,8 @@ const ModelDetails: React.FC = () => {
                 </div>
                 <p className="mt-2 text-sm text-muted-foreground">
                   {isGroup
-                    ? `${components.length} models across ${model.partCount} STL files — buy once and download them all as a ZIP. Every piece can be placed separately in the planner.`
-                    : `This piece comes as ${model.partCount} STL files — buy once and download them all as a ZIP. Each part can be placed separately in the planner.`}
+                    ? `${components.length} models across ${model.partCount} STL files${setSaleNote}. Every piece can be placed separately in the planner.`
+                    : `This piece comes as ${model.partCount} STL files${setSaleNote}. Each part can be placed separately in the planner.`}
                 </p>
                 {isGroup ? (
                   <ul className="mt-4 grid gap-3 sm:grid-cols-2">
@@ -776,15 +778,19 @@ const ModelDetails: React.FC = () => {
             )}
 
             <div className="mt-4 flex flex-wrap items-center gap-4">
-              <PriceDisplay
-                price={model.onSale && model.salePrice != null ? model.salePrice : model.basePrice}
-                originalPrice={
-                  model.onSale && model.salePrice != null ? model.originalPrice ?? model.basePrice : undefined
-                }
-                salePercent={model.salePercent}
-                size="lg"
-                showTaxNote
-              />
+              {model.previewOnly ? (
+                <span className="text-2xl font-semibold text-foreground">Preview</span>
+              ) : (
+                <PriceDisplay
+                  price={model.onSale && model.salePrice != null ? model.salePrice : model.basePrice}
+                  originalPrice={
+                    model.onSale && model.salePrice != null ? model.originalPrice ?? model.basePrice : undefined
+                  }
+                  salePercent={model.salePercent}
+                  size="lg"
+                  showTaxNote
+                />
+              )}
               <span className="text-sm text-muted-foreground">
                 {(model.reviewCount ?? 0) > 0
                   ? `Rating ${formatRating(model.averageRating)} · ${model.reviewCount} ${model.reviewCount === 1 ? 'review' : 'reviews'}`
@@ -792,7 +798,7 @@ const ModelDetails: React.FC = () => {
               </span>
             </div>
 
-            {model.onSale && model.saleEndsAt && (
+            {model.onSale && !model.previewOnly && model.saleEndsAt && (
               <p className="mt-1 text-xs font-medium text-rose-600">
                 Sale ends {new Date(model.saleEndsAt).toLocaleDateString()}
               </p>
@@ -881,7 +887,20 @@ const ModelDetails: React.FC = () => {
               </>
             )}
 
-            {owned ? null : model.salesDisabled ? (
+            {owned ? null : model.previewOnly ? (
+              <div className="mt-6">
+                {model.kickstarterUrl && <KickstarterLink url={model.kickstarterUrl} className="py-2.5" />}
+                <p className={`text-sm text-muted-foreground ${model.kickstarterUrl ? 'mt-3' : ''}`}>
+                  This is a preview, so it can’t be bought here.
+                  {model.glbUrl && model.showInPlanner !== false && ' You can still try it on a table in the planner.'}
+                </p>
+                {model.kickstarterUrl && (
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    The button opens Kickstarter. Artifact Armoury may earn a commission if you back the campaign.
+                  </p>
+                )}
+              </div>
+            ) : model.salesDisabled ? (
               <p className="mt-6 rounded-md bg-muted px-3 py-2 text-center text-sm font-medium text-muted-foreground">
                 On display only — not for sale yet
               </p>

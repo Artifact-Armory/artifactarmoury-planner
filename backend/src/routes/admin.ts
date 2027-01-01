@@ -15,6 +15,7 @@ import { createNotification } from '../services/notifications';
 import { sendContactReply, sendRefundNotification, sendApplicationApproved, sendApplicationApprovedUpgraded, sendApplicationRejected } from '../services/email';
 import { sendWelcomeToNewArtist } from '../services/artistOnboarding';
 import { sanitizeString } from '../utils/validation';
+import { kickstarterLink } from '../utils/kickstarterLink';
 import { createBroadcast, sendSupportMessage } from '../services/messaging';
 import { runPayoutCycle } from '../services/payouts';
 import { setIntroOffer, cancelIntroOffer } from '../services/introCommission';
@@ -803,7 +804,7 @@ router.get('/models',
     );
     const rows = (
       await db.query(
-        `SELECT m.id, m.name, m.status, m.processing_status, m.thumbnail_path, m.base_price, m.created_at,
+        `SELECT m.id, m.name, m.status, m.processing_status, m.thumbnail_path, m.base_price, m.preview_only, m.created_at,
                 u.artist_name, u.email AS artist_email
            FROM models m JOIN users u ON u.id = m.artist_id
           WHERE ${where}
@@ -960,6 +961,25 @@ router.get('/models/:id',
       model,
       reports: reportsResult.rows.map((r: any) => ({ ...r, reason_label: REASON_LABELS[r.reason] || r.reason })),
     });
+  })
+);
+
+// Preview-only listing for a Kickstarter campaign (migration 095). Admin only on purpose:
+// the link is the one agreed with the artist, and tracks the pledges we send.
+router.patch('/models/:id/kickstarter',
+  asyncHandler(async (req, res) => {
+    const { previewOnly, kickstarterUrl } = req.body ?? {};
+    if (typeof previewOnly !== 'boolean') throw new ValidationError('previewOnly must be true or false');
+    const url = kickstarterLink(kickstarterUrl);
+    const updated = await db.query(
+      `UPDATE models SET preview_only = $2, kickstarter_url = $3, updated_at = NOW()
+        WHERE id = $1 AND deleted_at IS NULL
+        RETURNING id, preview_only, kickstarter_url`,
+      [req.params.id, previewOnly, url],
+    );
+    if (updated.rows.length === 0) throw new NotFoundError('Model');
+    logger.info('Kickstarter preview updated', { adminId: (req as any).userId, modelId: req.params.id, previewOnly, url });
+    res.json({ model: updated.rows[0] });
   })
 );
 

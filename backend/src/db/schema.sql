@@ -171,6 +171,10 @@ CREATE TABLE models (
     turntable_failed_at TIMESTAMPTZ,
     -- Mix-and-match options on the product page (migration 092, services/modelOptions.ts).
     options_config JSONB,
+    -- Preview of a set selling on Kickstarter: visible and placeable, never for sale here
+    -- (migration 095, set by an admin). kickstarter_url = the "Join the Kickstarter" link.
+    preview_only BOOLEAN NOT NULL DEFAULT false,
+    kickstarter_url VARCHAR(500),
     -- Original upload format: 'stl' | 'obj' | '3mf'. For non-STL, source_file_path
     -- is the artist's original file (delivered to the buyer alongside the STL).
     source_format VARCHAR(10) NOT NULL DEFAULT 'stl',

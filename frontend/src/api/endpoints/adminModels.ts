@@ -29,6 +29,8 @@ export interface AdminModelDetail {
   flagged_reason: string | null
   thumbnail_path: string | null
   base_price: string
+  preview_only: boolean
+  kickstarter_url: string | null
   part_count: number
   sale_count: number
   view_count: number
@@ -66,6 +68,11 @@ export const adminModelsApi = {
   async getModel(id: string): Promise<{ model: AdminModelDetail; reports: ModelReportRow[] }> {
     const res = await apiClient.get(`${BASE_URL}/${id}`)
     return res.data
+  },
+
+  /** Preview-only listing with a "Join the Kickstarter" link (empty link = none yet). */
+  async setKickstarter(id: string, previewOnly: boolean, kickstarterUrl: string): Promise<void> {
+    await apiClient.patch(`${BASE_URL}/${id}/kickstarter`, { previewOnly, kickstarterUrl })
   },
 
   /** Fast action from the admin model panel. `message` is required server-side and is

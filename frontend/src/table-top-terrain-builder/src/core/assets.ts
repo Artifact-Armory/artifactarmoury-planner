@@ -30,6 +30,9 @@ export const AssetSchema = z.object({
   artistId: z.string().optional(),
   // Display-only artist account: placeable, never added to the shop basket.
   salesDisabled: z.boolean().optional(),
+  // Preview of a Kickstarter set: never for sale here, price is always 0.
+  previewOnly: z.boolean().optional(),
+  kickstarterUrl: z.string().optional(),
   category: z.string().optional(),   // palette grouping, e.g. "Elevation"
   // Modular height-tile metadata (absent for ordinary props/buildings).
   elevation: z.object({
@@ -245,6 +248,7 @@ function modelToAsset(m: {
   id: string; name: string; tags?: string[]; glbUrl?: string; thumbnailUrl?: string
   width?: number | null; depth?: number | null; height?: number | null
   basePrice?: number; fulfillmentType?: 'stl' | 'print'; artistName?: string; artistId?: string; salesDisabled?: boolean; partCount?: number
+  previewOnly?: boolean; kickstarterUrl?: string
   category?: string; defaultPitchDeg?: number; defaultRollDeg?: number
 }): Asset | null {
   if (!m.glbUrl || (m.partCount ?? 1) !== 1) return null
@@ -259,11 +263,13 @@ function modelToAsset(m: {
     aabb,
     footprint: deriveFootprint(aabb, DEFAULT_GRID_SIZE),
     rotationStepDeg: 90,
-    price: m.basePrice ?? 0,
+    price: m.previewOnly ? 0 : m.basePrice ?? 0,
     fulfillment: m.fulfillmentType ?? 'print',
     artistName: m.artistName,
     artistId: m.artistId,
     salesDisabled: m.salesDisabled || undefined,
+    previewOnly: m.previewOnly || undefined,
+    kickstarterUrl: m.kickstarterUrl,
     category: m.category, // palette grouping heading (buildings / vehicles / …)
     // Planner tier, not the product page's proxy — see plannerMeshUrl.
     model: plannerMeshUrl(m.glbUrl),
@@ -326,6 +332,8 @@ export interface PlannerSetData {
   name: string
   thumbnail?: string
   price: number
+  previewOnly?: boolean
+  kickstarterUrl?: string
   artistId: string
   partAssetIds: string[]
   /** Named models inside the set → their pieces. `name` is null for an ungrouped set. */
@@ -372,10 +380,12 @@ export async function loadSetsFromAPI(): Promise<{ sets: PlannerSetData[]; partA
           rotationStepDeg: 90,
           // A set is one purchase: only the primary part carries the price so the
           // planner's "Your build" total counts the set once (not per part).
-          price: assetId === s.id ? s.price : 0,
+          price: assetId === s.id && !s.previewOnly ? s.price : 0,
           fulfillment: 'stl',
           artistId: s.artistId,
           salesDisabled: s.salesDisabled || undefined,
+          previewOnly: s.previewOnly || undefined,
+          kickstarterUrl: s.kickstarterUrl,
           model: plannerMeshUrl(part.isPrimary ? previewGlbUrl(s.id) : previewPartGlbUrl(part.id)),
           // Per-component thumbnail (migration 058) when the artist set one for
           // THIS named model — already a full URL from getSets(), unlike
@@ -401,7 +411,9 @@ export async function loadSetsFromAPI(): Promise<{ sets: PlannerSetData[]; partA
         id: s.id,
         name: s.name,
         thumbnail: assetUrl(s.thumbnailPath ?? undefined),
-        price: s.price,
+        price: s.previewOnly ? 0 : s.price,
+        previewOnly: s.previewOnly || undefined,
+        kickstarterUrl: s.kickstarterUrl,
         artistId: s.artistId,
         partAssetIds,
         components: [...componentMap.entries()].sort((a, b) => a[0] - b[0]).map(([, c]) => c),

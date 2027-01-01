@@ -4,6 +4,7 @@ import { Heart, ShoppingCart, Star } from 'lucide-react'
 import { TerrainModel } from '../../api/types'
 import Button from '../ui/Button'
 import PriceDisplay from './PriceDisplay'
+import KickstarterLink from './KickstarterLink'
 import { useCartStore } from '../../store/cartStore'
 import { formatPrice, formatRating } from '../../utils/format'
 import { FEATURES } from '../../config/features'
@@ -83,7 +84,7 @@ const ModelCard: React.FC<ModelCardProps> = ({ model, onAddToCart, onToggleFavor
         </button>
 
         <div className="absolute left-3 top-3 flex flex-col items-start gap-1.5">
-          {model.onSale && model.salePercent != null && (
+          {model.onSale && !model.previewOnly && model.salePercent != null && (
             <span className="rounded-full bg-rose-600/95 px-2.5 py-1 text-xs font-semibold text-white shadow-sm">
               -{model.salePercent}%
             </span>
@@ -111,12 +112,16 @@ const ModelCard: React.FC<ModelCardProps> = ({ model, onAddToCart, onToggleFavor
 
         <div className="mt-3 flex items-center justify-between">
           {/* No percent badge here — the image corner badge above already shows it. */}
-          <PriceDisplay
-            price={model.onSale && model.salePrice != null ? model.salePrice : model.basePrice}
-            originalPrice={
-              model.onSale && model.salePrice != null ? model.originalPrice ?? model.basePrice : undefined
-            }
-          />
+          {model.previewOnly ? (
+            <span className="text-sm font-semibold text-foreground">Preview</span>
+          ) : (
+            <PriceDisplay
+              price={model.onSale && model.salePrice != null ? model.salePrice : model.basePrice}
+              originalPrice={
+                model.onSale && model.salePrice != null ? model.originalPrice ?? model.basePrice : undefined
+              }
+            />
+          )}
           {(model.reviewCount ?? 0) > 0 ? (
             <div className="flex items-center text-sm text-amber-500">
               <Star size={16} className="mr-1 fill-amber-400" />
@@ -132,9 +137,11 @@ const ModelCard: React.FC<ModelCardProps> = ({ model, onAddToCart, onToggleFavor
           )}
         </div>
 
-        {model.salesDisabled ? (
+        {model.previewOnly && model.kickstarterUrl ? (
+          <KickstarterLink url={model.kickstarterUrl} className="mt-4" />
+        ) : model.salesDisabled ? (
           <p className="mt-4 rounded-md bg-muted px-3 py-2 text-center text-sm font-medium text-muted-foreground">
-            Display only
+            {model.previewOnly ? 'Preview only' : 'Display only'}
           </p>
         ) : (
           <Button

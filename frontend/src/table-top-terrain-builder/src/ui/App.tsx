@@ -886,6 +886,7 @@ export default function App({ tableId, shareToken, readOnly = false }: { tableId
         name: s.name,
         thumbnail: s.thumbnail,
         price: s.price,
+        previewOnly: s.previewOnly,
         owned: ownedModelIds.has(s.id),
         memberIds: s.partAssetIds,
       })),
@@ -936,7 +937,7 @@ export default function App({ tableId, shareToken, readOnly = false }: { tableId
       .filter((s) => ownedModelIds.has(s.id) || cartModelIds.has(s.id) || (user?.id && s.artistId === user.id))
       .map((s) => ({
         key: `set:${s.id}`, kind: 'set' as const, id: s.id, name: s.name,
-        thumbnail: s.thumbnail, price: s.price, owned: ownedModelIds.has(s.id),
+        thumbnail: s.thumbnail, price: s.price, previewOnly: s.previewOnly, owned: ownedModelIds.has(s.id),
         memberIds: s.partAssetIds,
       }))
     const groups = [...bundleGroups, ...setGroups]
@@ -996,7 +997,7 @@ export default function App({ tableId, shareToken, readOnly = false }: { tableId
   // items" (owned/basket/own bundles + sets).
   const renderGroupTile = (g: {
     key: string; kind: 'set' | 'bundle'; id: string; name: string
-    thumbnail?: string; price: number; owned: boolean; memberIds: string[]
+    thumbnail?: string; price: number; previewOnly?: boolean; owned: boolean; memberIds: string[]
   }, q = '') => {
     if (g.kind === 'set') {
       const set = sets.find((x) => x.id === g.id)
@@ -1013,7 +1014,7 @@ export default function App({ tableId, shareToken, readOnly = false }: { tableId
             <div className="tb-tile-name">{g.name}</div>
             <div className="tb-tile-meta">
               <span className="tb-pill bundle">{g.kind === 'set' ? 'SET' : 'BUNDLE'} · {g.memberIds.length}</span>
-              <span>{g.owned ? 'Owned' : `£${grossPrice(g.price).toFixed(2)}`}</span>
+              <span>{g.owned ? 'Owned' : g.previewOnly ? 'Preview' : `£${grossPrice(g.price).toFixed(2)}`}</span>
             </div>
           </div>
           <ChevronDown size={16} className={`tb-chev ${expanded ? 'is-open' : ''}`} />
@@ -1092,7 +1093,7 @@ export default function App({ tableId, shareToken, readOnly = false }: { tableId
   //  - grouped set, component with 1 piece    -> Set > Model   (the model IS the piece)
   //  - grouped set, component with N pieces   -> Set > Model > Pieces
   const renderSetTree = (
-    g: { key: string; name: string; thumbnail?: string; price: number; owned: boolean },
+    g: { key: string; name: string; thumbnail?: string; price: number; previewOnly?: boolean; owned: boolean },
     set: PlannerSetData,
     q: string,
   ) => {
@@ -1122,7 +1123,7 @@ export default function App({ tableId, shareToken, readOnly = false }: { tableId
     return renderGroupNode({
       key: g.key, name: g.name, thumbnail: g.thumbnail,
       pill: `SET · ${flat ? `${total} pieces` : `${set.components.length} models`}`,
-      meta: g.owned ? 'Owned' : `£${grossPrice(g.price).toFixed(2)}`,
+      meta: g.owned ? 'Owned' : g.previewOnly ? 'Preview' : `£${grossPrice(g.price).toFixed(2)}`,
       open: !!q || expandedBundles.has(g.key), force: !!q,
       children,
     })
@@ -1177,18 +1178,18 @@ export default function App({ tableId, shareToken, readOnly = false }: { tableId
     // set's price, instead of a priced primary plus a £0 row per extra part.
     const setOfPart = new Map<string, PlannerSetData>()
     for (const st of sets) for (const pid of st.partAssetIds) setOfPart.set(pid, st)
-    const rowsById = new Map<string, { id: string; name: string; thumbnail?: string; price: number; qty: number; isSet: boolean }>()
+    const rowsById = new Map<string, { id: string; name: string; thumbnail?: string; price: number; qty: number; isSet: boolean; previewOnly?: boolean; kickstarterUrl?: string }>()
     for (const [id, qty] of counts) {
       const st = setOfPart.get(id)
       if (st) {
         const row = rowsById.get(st.id)
         if (row) row.qty += qty
-        else rowsById.set(st.id, { id: st.id, name: st.name, thumbnail: st.thumbnail, price: st.price, qty, isSet: true })
+        else rowsById.set(st.id, { id: st.id, name: st.name, thumbnail: st.thumbnail, price: st.price, qty, isSet: true, previewOnly: st.previewOnly, kickstarterUrl: st.kickstarterUrl })
         continue
       }
       const asset = byId.get(id) ?? getAssetById(id)
       if (!asset) continue
-      rowsById.set(id, { id, name: asset.name, thumbnail: asset.thumbnail, price: asset.price ?? 0, qty, isSet: false })
+      rowsById.set(id, { id, name: asset.name, thumbnail: asset.thumbnail, price: asset.price ?? 0, qty, isSet: false, previewOnly: asset.previewOnly, kickstarterUrl: asset.kickstarterUrl })
     }
     const rows = [...rowsById.values()]
     const total = rows.reduce((sum, r) => sum + r.price, 0)
@@ -1252,6 +1253,8 @@ export default function App({ tableId, shareToken, readOnly = false }: { tableId
       owned: ownedModelIds.has(id),
       inCart: cartItems.some((it) => it.kind === 'model' && it.id === id),
       notForSale: !!asset?.salesDisabled,
+      previewOnly: !!asset?.previewOnly,
+      kickstarterUrl: asset?.kickstarterUrl,
       // The placed piece's own real-world size (a set part shows its own size,
       // not the whole set's) — lets a shopper double-check the scale in person.
       aabb: asset?.aabb,
@@ -2187,7 +2190,7 @@ export default function App({ tableId, shareToken, readOnly = false }: { tableId
                             <div className="tb-tile-name">{a.name}</div>
                             <div className="tb-tile-meta">
                               <span className={`tb-pill ${a.fulfillment}`}>{a.fulfillment === 'stl' ? 'STL' : 'Print'}</span>
-                              {a.price != null && <span>£{grossPrice(a.price).toFixed(2)}</span>}
+                              {a.previewOnly ? <span>Preview</span> : a.price != null && <span>£{grossPrice(a.price).toFixed(2)}</span>}
                             </div>
                           </button>
                         ))}
@@ -2288,9 +2291,13 @@ export default function App({ tableId, shareToken, readOnly = false }: { tableId
                       <div className="tb-thumb sm">
                         {r.thumbnail ? <img src={r.thumbnail} alt="" /> : <Box size={16} />}
                       </div>
-                      <div className="tb-bom-name">{r.name}{r.isSet && <span className="tb-pill bundle" style={{ marginLeft: 6 }}>SET</span>}</div>
+                      <div className="tb-bom-name">{r.name}{r.isSet && <span className="tb-pill bundle" style={{ marginLeft: 6 }}>SET</span>}{r.kickstarterUrl && (
+                        <a className="tb-ks-link" href={r.kickstarterUrl} target="_blank" rel="noopener sponsored">
+                          Join the Kickstarter <ExternalLink size={11} />
+                        </a>
+                      )}</div>
                       <div className="tb-bom-qty" title={`${r.qty} on the table`}>×{r.qty}</div>
-                      <div className="tb-bom-price">£{r.price.toFixed(2)}</div>
+                      <div className="tb-bom-price">{r.previewOnly ? 'Preview' : `£${r.price.toFixed(2)}`}</div>
                     </div>
                   ))}
                 </div>
@@ -2341,9 +2348,13 @@ export default function App({ tableId, shareToken, readOnly = false }: { tableId
                           <div className="tb-thumb sm">
                             {r.thumbnail ? <img src={r.thumbnail} alt="" /> : <Box size={16} />}
                           </div>
-                          <div className="tb-bom-name">{r.name}{r.isSet && <span className="tb-pill bundle" style={{ marginLeft: 6 }}>SET</span>}</div>
+                          <div className="tb-bom-name">{r.name}{r.isSet && <span className="tb-pill bundle" style={{ marginLeft: 6 }}>SET</span>}{r.kickstarterUrl && (
+                        <a className="tb-ks-link" href={r.kickstarterUrl} target="_blank" rel="noopener sponsored">
+                          Join the Kickstarter <ExternalLink size={11} />
+                        </a>
+                      )}</div>
                           <div className="tb-bom-qty" title={`${r.qty} on the table — you only pay once`}>×{r.qty}</div>
-                          <div className="tb-bom-price">£{grossPrice(r.price).toFixed(2)}</div>
+                          <div className="tb-bom-price">{r.previewOnly ? 'Preview' : `£${grossPrice(r.price).toFixed(2)}`}</div>
                         </div>
                       ))}
                     </div>
@@ -2635,11 +2646,11 @@ export default function App({ tableId, shareToken, readOnly = false }: { tableId
               <button
                 className="tb-btn"
                 style={{ flex: 1 }}
-                disabled={bom.rows.length === 0}
+                disabled={bom.rows.every((r) => r.previewOnly)}
                 title="Add every model on this table to your basket"
                 onClick={handleAddAll}
               >
-                Add whole table ({bom.rows.length})
+                Add whole table ({bom.rows.filter((r) => !r.previewOnly).length})
               </button>
             </div>
           </aside>
@@ -2655,7 +2666,7 @@ export default function App({ tableId, shareToken, readOnly = false }: { tableId
                 <div className="tb-view-selected-info">
                   <strong>{selectedModel.name}</strong>
                   <span className="tb-small">
-                    {selectedModel.artistName} · £{selectedModel.price.toFixed(2)}
+                    {selectedModel.artistName} · {selectedModel.previewOnly ? 'Preview' : `£${selectedModel.price.toFixed(2)}`}
                     {selectedModel.aabb && ` · ${formatPieceDims(selectedModel.aabb, unitSystem)}`}
                   </span>
                   <span className="tb-view-selected-link">
@@ -2668,8 +2679,12 @@ export default function App({ tableId, shareToken, readOnly = false }: { tableId
                   <span className="tb-view-selected-state"><Check size={14} /> Owned</span>
                 ) : selectedModel.inCart ? (
                   <span className="tb-view-selected-state"><Check size={14} /> In basket</span>
+                ) : selectedModel.previewOnly && selectedModel.kickstarterUrl ? (
+                  <a className="tb-cta sm" href={selectedModel.kickstarterUrl} target="_blank" rel="noopener sponsored">
+                    Join the Kickstarter <ExternalLink size={14} />
+                  </a>
                 ) : selectedModel.notForSale ? (
-                  <span className="tb-view-selected-state">Display only</span>
+                  <span className="tb-view-selected-state">{selectedModel.previewOnly ? 'Preview only' : 'Display only'}</span>
                 ) : (
                   <button className="tb-cta sm" onClick={handleAddSelected}>
                     <ShoppingCart size={16} /> Add to basket

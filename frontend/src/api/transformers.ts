@@ -183,6 +183,9 @@ export const mapModelRecord = (model: any): TerrainModel => ({
   showInPlanner: (model.show_in_planner ?? model.showInPlanner ?? true) as boolean,
   isRealSubject: (model.is_real_subject ?? model.isRealSubject ?? false) as boolean,
   salesDisabled: Boolean(model.sales_disabled ?? model.salesDisabled),
+  previewOnly: Boolean(model.preview_only ?? model.previewOnly),
+  // Only while it is a preview: a listing back on sale may still hold its old link.
+  kickstarterUrl: (model.preview_only ?? model.previewOnly) ? model.kickstarter_url ?? model.kickstarterUrl ?? undefined : undefined,
   // Multi-part ("set") models: number of STL files + the extra parts.
   partCount: Number(model.part_count ?? model.partCount ?? 1),
   // Total download size (STL, or ZIP for a multi-part set) — see the backend's

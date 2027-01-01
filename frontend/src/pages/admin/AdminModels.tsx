@@ -179,6 +179,9 @@ const AdminModels: React.FC = () => {
                       </div>
                       <div className="mt-1 flex items-center justify-between gap-2">
                         <span className="text-sm font-semibold text-foreground">{formatPrice(m.base_price ?? 0)}</span>
+                        {m.preview_only && (
+                          <span className="rounded-sm bg-muted px-1.5 py-0.5 text-xs font-medium text-foreground">preview</span>
+                        )}
                         {m.status && m.status !== 'published' && (
                           <span className={`rounded-sm px-1.5 py-0.5 text-xs font-medium ${STATUS_BADGE[m.status] ?? 'bg-muted'}`}>
                             {m.status}
@@ -429,6 +432,8 @@ const AdminModelPanel: React.FC<{ modelId: string; onClose: () => void }> = ({ m
               )}
             </div>
 
+            <KickstarterPreviewForm key={`${model.id}:${model.preview_only}:${model.kickstarter_url ?? ''}`} model={model} />
+
             {model.status === 'draft' && (
               <div className="border-t border-border pt-5">
                 <p className="text-sm font-medium text-foreground">Publish for the artist</p>
@@ -483,6 +488,68 @@ const AdminModelPanel: React.FC<{ modelId: string; onClose: () => void }> = ({ m
         />
       )}
     </div>
+  )
+}
+
+/** Turns a listing into a preview that points at the artist's Kickstarter, and back. */
+const KickstarterPreviewForm: React.FC<{ model: AdminModelDetail }> = ({ model }) => {
+  const qc = useQueryClient()
+  const [previewOnly, setPreviewOnly] = useState(model.preview_only)
+  const [url, setUrl] = useState(model.kickstarter_url ?? '')
+  const changed = previewOnly !== model.preview_only || url.trim() !== (model.kickstarter_url ?? '')
+
+  const save = useMutation({
+    mutationFn: () => adminModelsApi.setKickstarter(model.id, previewOnly, url.trim()),
+    onSuccess: () => {
+      toast.success(previewOnly ? 'Saved. This listing is a preview' : 'Saved. This listing is not a preview')
+      qc.invalidateQueries({ queryKey: ['admin-model', model.id] })
+      qc.invalidateQueries({ queryKey: ['admin', 'models'] })
+      qc.invalidateQueries({ queryKey: ['model', model.id] })
+    },
+    onError: (e: any) => toast.error(e?.response?.data?.error?.message || e?.response?.data?.message || 'Could not save'),
+  })
+
+  return (
+    <form
+      onSubmit={(e) => { e.preventDefault(); save.mutate() }}
+      className="border-t border-border pt-5"
+    >
+      <p className="text-sm font-medium text-foreground">Kickstarter preview</p>
+      <label className="mt-3 flex items-start gap-2 text-sm text-foreground">
+        <input
+          type="checkbox"
+          checked={previewOnly}
+          onChange={(e) => setPreviewOnly(e.target.checked)}
+          className="mt-0.5"
+        />
+        <span>
+          Preview only
+          <span className="block text-xs text-muted-foreground">
+            People can see it and use it in the planner, but can’t buy it. Untick to put it on sale.
+          </span>
+        </span>
+      </label>
+      <label className="mt-3 block text-sm">
+        <span className="text-foreground">Kickstarter link</span>
+        <input
+          type="url"
+          value={url}
+          onChange={(e) => setUrl(e.target.value)}
+          placeholder="https://www.kickstarter.com/projects/…"
+          className="mt-1 w-full rounded-md border border-border px-3 py-2 text-sm focus:outline-hidden focus:ring-2 focus:ring-ring"
+        />
+        <span className="mt-1 block text-xs text-muted-foreground">
+          Use the artist’s tracked link (it has ?ref= in it). The “Join the Kickstarter” button shows while Preview only is ticked.
+        </span>
+      </label>
+      <button
+        type="submit"
+        disabled={!changed || save.isPending}
+        className="mt-3 inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-sm font-medium text-foreground hover:bg-accent disabled:opacity-50"
+      >
+        {save.isPending && <Loader2 size={14} className="animate-spin" />} Save
+      </button>
+    </form>
   )
 }
 

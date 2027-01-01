@@ -12,7 +12,8 @@ export const onRequestGet = safePage(async (context: any): Promise<Response> => 
   const by = m.artist_name ? ` by ${m.artist_name}` : ''
   // The price a buyer pays today (the sale price while a sale is on).
   const now = m.on_sale && m.sale_price != null ? m.sale_price : m.base_price
-  const cost = price(now)
+  // A Kickstarter preview isn't sold here, so its price means nothing to a shopper.
+  const cost = m.preview_only ? '' : price(now)
   const url = `${SITE}/models/${id}`
   const image = assetUrl(context.env, m.thumbnail_path)
   const description = plain(`${cost ? `${cost}. ` : ''}${m.description || `3D printable STL${by}.`}`)

@@ -239,6 +239,8 @@ export const modelsApi = {
     thumbnailPath: string | null
     artistId: string
     salesDisabled: boolean
+    previewOnly: boolean
+    kickstarterUrl?: string
     defaultPitchDeg: number
     defaultRollDeg: number
     primaryGroupName: string | null
@@ -256,6 +258,8 @@ export const modelsApi = {
       thumbnailPath: s.thumbnail_path ?? null,
       artistId: s.artist_id,
       salesDisabled: Boolean(s.sales_disabled),
+      previewOnly: Boolean(s.preview_only),
+      kickstarterUrl: s.preview_only ? s.kickstarter_url ?? undefined : undefined,
       defaultPitchDeg: Number(s.default_pitch_deg ?? 0),
       defaultRollDeg: Number(s.default_roll_deg ?? 0),
       primaryGroupName: s.primary_group_name ?? null,

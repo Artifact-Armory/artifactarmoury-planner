@@ -125,7 +125,10 @@ router.get('/',
     const { page = 1, limit = 24 } = req.query;
     const offset = (Number(page) - 1) * Number(limit);
     const bundles = await db.query(
-      `SELECT b.*, u.artist_name, u.sales_disabled, COUNT(bi.model_id) AS model_count
+      `SELECT b.*, u.artist_name,
+              (u.sales_disabled OR EXISTS (SELECT 1 FROM bundle_items pbi JOIN models pm ON pm.id = pbi.model_id
+                                     WHERE pbi.bundle_id = b.id AND pm.preview_only)) AS sales_disabled,
+              COUNT(bi.model_id) AS model_count
        FROM bundles b
        JOIN users u ON b.artist_id = u.id
        LEFT JOIN bundle_items bi ON bi.bundle_id = b.id
@@ -152,7 +155,10 @@ router.get('/:id',
   asyncHandler(async (req, res) => {
     const { id } = req.params;
     const result = await db.query(
-      `SELECT b.*, u.artist_name, u.sales_disabled FROM bundles b
+      `SELECT b.*, u.artist_name,
+              (u.sales_disabled OR EXISTS (SELECT 1 FROM bundle_items pbi JOIN models pm ON pm.id = pbi.model_id
+                                     WHERE pbi.bundle_id = b.id AND pm.preview_only)) AS sales_disabled
+       FROM bundles b
        JOIN users u ON b.artist_id = u.id
        WHERE b.id = $1`,
       [id]

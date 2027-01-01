@@ -41,7 +41,9 @@ const STRIPE_MIN_CHARGE_GBP = 0.3;
 // An artist account with users.sales_disabled (migration 073) lists for display only:
 // the models are on the marketplace and the planner, but nobody can buy them. Used for
 // catalogues uploaded on someone else's behalf before they have agreed to sell here.
-function assertSellable(salesDisabled: unknown, name: string): void {
+// A single listing with models.preview_only (migration 095) is the same, one listing at a time.
+function assertSellable(salesDisabled: unknown, name: string, previewOnly: unknown = false): void {
+  if (previewOnly) throw new ValidationError(`"${name}" is a preview only and can't be bought here`);
   if (salesDisabled) throw new ValidationError(`"${name}" is on display only and isn't for sale yet`);
 }
 
@@ -294,7 +296,11 @@ router.post('/',
           );
           const bundleModels = modelsResult.rows;
           if (bundleModels.length === 0) throw new ValidationError(`Bundle "${bundle.name}" has no models`);
-          assertSellable(bundleModels.some((m: any) => m.sales_disabled), bundle.name);
+          assertSellable(
+            bundleModels.some((m: any) => m.sales_disabled),
+            bundle.name,
+            bundleModels.some((m: any) => m.preview_only)
+          );
           // A model taken down by moderation (archived/flagged) can't be downloaded at all
           // (see GET /models/:id/download), and one its artist deleted is withdrawn from
           // sale, so the bundle must not be sold with either inside — the buyer would pay
@@ -345,7 +351,7 @@ router.post('/',
           );
           if (modelResult.rows.length === 0) throw new NotFoundError(`Model ${item.modelId}`);
           const model = modelResult.rows[0];
-          assertSellable(model.sales_disabled, model.name);
+          assertSellable(model.sales_disabled, model.name, model.preview_only);
           // SECURITY (2026-09-06 audit): defense-in-depth against a corrupted/negative
           // base_price reaching checkout (the write path itself is now validated in
           // PATCH /models/:id, but a negative line here would otherwise subtract

@@ -232,6 +232,10 @@ export interface TerrainModel {
   // The artist's account is display-only (users.sales_disabled): shown and
   // placeable, but not for sale — checkout refuses it.
   salesDisabled?: boolean
+  // Preview of a set selling on Kickstarter (models.preview_only): shown and
+  // placeable, never sold here. kickstarterUrl is the "Join the Kickstarter" link.
+  previewOnly?: boolean
+  kickstarterUrl?: string
   images?: Array<{
     id: string
     imagePath?: string

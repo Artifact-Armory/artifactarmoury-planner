@@ -33,7 +33,7 @@ const MODEL_CARD_FIELDS = `
   m.thumbnail_path, (m.glb_file_path IS NOT NULL) AS has_glb, m.base_price, m.fulfillment_type,
   m.width, m.height, m.depth, m.part_count,
   m.view_count, m.sale_count, m.published_at,
-  u.id AS artist_id, u.artist_name, u.artist_url, u.sales_disabled`;
+  u.id AS artist_id, u.artist_name, u.artist_url, (u.sales_disabled OR m.preview_only) AS sales_disabled, m.preview_only, m.kickstarter_url`;
 
 function cleanName(value: unknown): string {
   const name = String(value ?? '').trim().replace(/\s+/g, ' ');

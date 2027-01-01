@@ -63,7 +63,7 @@ Owner full-fidelity GLBs (041) are on by default; knobs are `FULL_GLB_ENABLED` (
   `{rows:[]}` for everything, so routes doing `rows[0].x` crash — guard them).
 - `cd frontend && npm run dev` (Vite on :3000). `npm run typecheck` in each project.
 - Migrations: `backend/db/migrations/*.sql`, run by `scripts/migrate.ts` against
-  `DATABASE_URL` (skipped when `DB_MOCK`). Current: **001–094**.
+  `DATABASE_URL` (skipped when `DB_MOCK`). Current: **001–095**.
 
 ## Seller upload → anti-theft pipeline (built this session)
 1. **Upload (async, preferred):** browser presigns (`POST /api/uploads/presign`,
@@ -1421,6 +1421,17 @@ cart drawer, checkout and Profile settings, link in every email. The followed-ar
 - The email link is `/checkout?basket=saved`, which refills the basket on any device. No prices in the email (VAT depends on country).
 - Knobs: `BASKET_REMINDERS_ENABLED=false` stops the emails, `BASKET_REMINDER_DELAY_HOURS` (24), `BASKET_REMINDER_GAP_DAYS` (7).
 - Tested against a local Postgres 16 and in a browser; no real email has been sent through Resend.
+
+## Kickstarter preview listings (built 2027-01-01, migration 095)
+A listing people can see and use in the planner but not buy, with a "Join the Kickstarter" button. **Admins set it**
+(`/admin/models` → open a model → Kickstarter preview); artists can't. `PATCH /api/admin/models/:id/kickstarter`.
+- `models.preview_only` + `models.kickstarter_url` (https kickstarter.com / kck.st only, `utils/kickstarterLink.ts`; keep the artist's
+  `?ref=` tag, it is how AA's cut is counted). The button shows only while `preview_only` is on, even if a link is still stored.
+- The API folds `preview_only` into `sales_disabled`, so cards, bundles and the planner's auto-basket treat it as not for sale. The real
+  lock is `assertSellable` in `routes/orders.ts` (single models and bundles containing one). Also left out of sales and basket reminders.
+- Any new query that returns models needs `(u.sales_disabled OR m.preview_only) AS sales_disabled, m.preview_only, m.kickstarter_url`.
+- People who bought it before it became a preview keep their download. AA has no count of button clicks yet.
+- Tested against a local Postgres 16 and in a browser. Downloads by non-buyers not tested (no local storage); that code is unchanged.
 
 ## Gotchas that have already bitten us
 - **Postgres string numerics:** `DECIMAL`/`NUMERIC`/`AVG()`/`COUNT()` come back as
