@@ -1430,7 +1430,10 @@ A listing people can see and use in the planner but not buy, with a "Join the Ki
 - The API folds `preview_only` into `sales_disabled`, so cards, bundles and the planner's auto-basket treat it as not for sale. The real
   lock is `assertSellable` in `routes/orders.ts` (single models and bundles containing one). Also left out of sales and basket reminders.
 - Any new query that returns models needs `(u.sales_disabled OR m.preview_only) AS sales_disabled, m.preview_only, m.kickstarter_url`.
-- People who bought it before it became a preview keep their download. AA has no count of button clicks yet.
+- People who bought it before it became a preview keep their download.
+- **Click count:** every button (cards, product page, planner) posts to `POST /api/analytics/kickstarter-click`, stored as a
+  `kickstarter_click` event with the link used. Bots and admins are left out. Totals show in the admin Kickstarter preview panel, per
+  listing and per link (one campaign can have several listings). Clicks only: pledges are only visible to the artist.
 - Tested against a local Postgres 16 and in a browser. Downloads by non-buyers not tested (no local storage); that code is unchanged.
 
 ## Gotchas that have already bitten us

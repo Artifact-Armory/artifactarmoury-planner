@@ -8,7 +8,7 @@ import { Router } from 'express';
 import { db } from '../db';
 import { optionalAuth, authenticate, requireArtist } from '../middleware/auth';
 import { asyncHandler } from '../middleware/error';
-import { logPlannerPlacement, logPlannerOpen, logVisit, sessionIdFrom } from '../services/analytics';
+import { logKickstarterClick, logPlannerPlacement, logPlannerOpen, logVisit, sessionIdFrom } from '../services/analytics';
 import { countUnlessAdmin } from '../services/adminVisits';
 import { classifyVisit } from '../utils/trafficSource';
 import { isNonHumanRequest } from '../utils/botDetect';
@@ -48,6 +48,33 @@ router.post(
         userId: (req as any).userId ?? null,
         sessionId: typeof req.body?.sessionId === 'string' ? req.body.sessionId.slice(0, 64) : null,
       }));
+    }
+    res.status(204).end();
+  }),
+);
+
+// POST /api/analytics/kickstarter-click { modelId, from }
+// Our own count of people sent to an artist's campaign, to compare with Kickstarter's numbers.
+const KICKSTARTER_PLACES = new Set(['card', 'product', 'planner']);
+router.post(
+  '/kickstarter-click',
+  optionalAuth,
+  asyncHandler(async (req, res) => {
+    const { modelId, from } = req.body ?? {};
+    if (typeof modelId === 'string' && UUID_RE.test(modelId) && !isNonHumanRequest(req)) {
+      const m = await db.query(
+        `SELECT artist_id, kickstarter_url FROM models
+          WHERE id = $1 AND preview_only AND kickstarter_url IS NOT NULL AND deleted_at IS NULL`,
+        [modelId],
+      );
+      const model = m.rows[0];
+      if (model) {
+        void countUnlessAdmin(req, () => logKickstarterClick(modelId, model.artist_id ?? null, model.kickstarter_url, {
+          userId: (req as any).userId ?? null,
+          sessionId: sessionIdFrom(req.get('x-session-id')),
+          source: KICKSTARTER_PLACES.has(from) ? from : null,
+        }));
+      }
     }
     res.status(204).end();
   }),

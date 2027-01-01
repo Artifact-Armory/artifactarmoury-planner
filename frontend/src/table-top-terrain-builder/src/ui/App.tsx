@@ -2292,7 +2292,7 @@ export default function App({ tableId, shareToken, readOnly = false }: { tableId
                         {r.thumbnail ? <img src={r.thumbnail} alt="" /> : <Box size={16} />}
                       </div>
                       <div className="tb-bom-name">{r.name}{r.isSet && <span className="tb-pill bundle" style={{ marginLeft: 6 }}>SET</span>}{r.kickstarterUrl && (
-                        <a className="tb-ks-link" href={r.kickstarterUrl} target="_blank" rel="noopener sponsored">
+                        <a className="tb-ks-link" href={r.kickstarterUrl} target="_blank" rel="noopener sponsored" {...analyticsApi.kickstarterClick(r.id, 'planner')}>
                           Join the Kickstarter <ExternalLink size={11} />
                         </a>
                       )}</div>
@@ -2349,7 +2349,7 @@ export default function App({ tableId, shareToken, readOnly = false }: { tableId
                             {r.thumbnail ? <img src={r.thumbnail} alt="" /> : <Box size={16} />}
                           </div>
                           <div className="tb-bom-name">{r.name}{r.isSet && <span className="tb-pill bundle" style={{ marginLeft: 6 }}>SET</span>}{r.kickstarterUrl && (
-                        <a className="tb-ks-link" href={r.kickstarterUrl} target="_blank" rel="noopener sponsored">
+                        <a className="tb-ks-link" href={r.kickstarterUrl} target="_blank" rel="noopener sponsored" {...analyticsApi.kickstarterClick(r.id, 'planner')}>
                           Join the Kickstarter <ExternalLink size={11} />
                         </a>
                       )}</div>
@@ -2680,7 +2680,7 @@ export default function App({ tableId, shareToken, readOnly = false }: { tableId
                 ) : selectedModel.inCart ? (
                   <span className="tb-view-selected-state"><Check size={14} /> In basket</span>
                 ) : selectedModel.previewOnly && selectedModel.kickstarterUrl ? (
-                  <a className="tb-cta sm" href={selectedModel.kickstarterUrl} target="_blank" rel="noopener sponsored">
+                  <a className="tb-cta sm" href={selectedModel.kickstarterUrl} target="_blank" rel="noopener sponsored" {...analyticsApi.kickstarterClick(selectedModel.id, 'planner')}>
                     Join the Kickstarter <ExternalLink size={14} />
                   </a>
                 ) : selectedModel.notForSale ? (

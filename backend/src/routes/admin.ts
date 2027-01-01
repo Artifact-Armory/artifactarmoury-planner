@@ -15,6 +15,7 @@ import { createNotification } from '../services/notifications';
 import { sendContactReply, sendRefundNotification, sendApplicationApproved, sendApplicationApprovedUpgraded, sendApplicationRejected } from '../services/email';
 import { sendWelcomeToNewArtist } from '../services/artistOnboarding';
 import { sanitizeString } from '../utils/validation';
+import { kickstarterClicks } from '../services/analytics';
 import { kickstarterLink } from '../utils/kickstarterLink';
 import { createBroadcast, sendSupportMessage } from '../services/messaging';
 import { runPayoutCycle } from '../services/payouts';
@@ -959,6 +960,7 @@ router.get('/models/:id',
 
     res.json({
       model,
+      kickstarterClicks: await kickstarterClicks(id, model.kickstarter_url),
       reports: reportsResult.rows.map((r: any) => ({ ...r, reason_label: REASON_LABELS[r.reason] || r.reason })),
     });
   })

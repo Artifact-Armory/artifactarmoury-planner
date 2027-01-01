@@ -6,6 +6,7 @@ import { adminApi } from '../../api/endpoints/admin'
 import {
   adminModelsApi,
   AdminModelDetail,
+  KickstarterClicks,
   DirectModelAction,
   ModelReportRow,
   ReportedModelRow,
@@ -432,7 +433,7 @@ const AdminModelPanel: React.FC<{ modelId: string; onClose: () => void }> = ({ m
               )}
             </div>
 
-            <KickstarterPreviewForm key={`${model.id}:${model.preview_only}:${model.kickstarter_url ?? ''}`} model={model} />
+            <KickstarterPreviewForm key={`${model.id}:${model.preview_only}:${model.kickstarter_url ?? ''}`} model={model} clicks={data.kickstarterClicks} />
 
             {model.status === 'draft' && (
               <div className="border-t border-border pt-5">
@@ -492,7 +493,7 @@ const AdminModelPanel: React.FC<{ modelId: string; onClose: () => void }> = ({ m
 }
 
 /** Turns a listing into a preview that points at the artist's Kickstarter, and back. */
-const KickstarterPreviewForm: React.FC<{ model: AdminModelDetail }> = ({ model }) => {
+const KickstarterPreviewForm: React.FC<{ model: AdminModelDetail; clicks?: KickstarterClicks }> = ({ model, clicks }) => {
   const qc = useQueryClient()
   const [previewOnly, setPreviewOnly] = useState(model.preview_only)
   const [url, setUrl] = useState(model.kickstarter_url ?? '')
@@ -542,6 +543,18 @@ const KickstarterPreviewForm: React.FC<{ model: AdminModelDetail }> = ({ model }
           Use the artist’s tracked link (it has ?ref= in it). The “Join the Kickstarter” button shows while Preview only is ticked.
         </span>
       </label>
+      {clicks && (model.kickstarter_url || clicks.clicks > 0) && (
+        <div className="mt-3 rounded-lg border border-border bg-muted/50 p-3 text-sm text-foreground">
+          <p className="font-medium">Button clicks</p>
+          <p className="mt-1">This listing: {clicks.clicks} (from {clicks.people} {clicks.people === 1 ? 'person' : 'people'})</p>
+          {model.kickstarter_url && (
+            <p>All listings with this link: {clicks.linkClicks} (from {clicks.linkPeople} {clicks.linkPeople === 1 ? 'person' : 'people'})</p>
+          )}
+          <p className="mt-1 text-xs text-muted-foreground">
+            Bots and admins are left out. Compare the second line with the visits in the artist’s Kickstarter dashboard.
+          </p>
+        </div>
+      )}
       <button
         type="submit"
         disabled={!changed || save.isPending}

@@ -8,7 +8,7 @@ import logger from '../utils/logger';
 const log = logger.child('ANALYTICS');
 
 export type EventType = 'product_view' | 'search_query' | 'planner_placement' | 'planner_open' | 'wishlist_add'
-  | 'visit' | 'signup' | 'order_created';
+  | 'visit' | 'signup' | 'order_created' | 'kickstarter_click';
 
 export interface AnalyticsEvent {
   type: EventType;
@@ -59,6 +59,28 @@ export const logPlannerPlacement = (
   artistId: string | null,
   opts: { userId?: string | null; sessionId?: string | null } = {},
 ) => logEvent({ type: 'planner_placement', modelId, artistId, source: 'planner', ...opts });
+
+/** "Join the Kickstarter" was pressed. The link is kept with the click, because a listing's link can change. */
+export const logKickstarterClick = (
+  modelId: string,
+  artistId: string | null,
+  url: string,
+  opts: { userId?: string | null; sessionId?: string | null; source?: string | null } = {},
+) => logEvent({ type: 'kickstarter_click', modelId, artistId, metadata: { url }, ...opts });
+
+/** Clicks sent from one listing, and from every listing that used the same link. People = different browsers. */
+export async function kickstarterClicks(modelId: string, url: string | null) {
+  const r = await db.query(
+    `SELECT COUNT(*) FILTER (WHERE model_id = $1)::int AS clicks,
+            COUNT(DISTINCT COALESCE(session_id, id::text)) FILTER (WHERE model_id = $1)::int AS people,
+            COUNT(*) FILTER (WHERE metadata->>'url' = $2)::int AS link_clicks,
+            COUNT(DISTINCT COALESCE(session_id, id::text)) FILTER (WHERE metadata->>'url' = $2)::int AS link_people
+       FROM analytics_events WHERE type = 'kickstarter_click'`,
+    [modelId, url],
+  );
+  const c = r.rows[0] ?? {};
+  return { clicks: c.clicks ?? 0, people: c.people ?? 0, linkClicks: c.link_clicks ?? 0, linkPeople: c.link_people ?? 0 };
+}
 
 /** Someone opened the planner. mode = new | saved | shared | view. */
 export const logPlannerOpen = (

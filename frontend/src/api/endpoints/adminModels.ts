@@ -42,6 +42,9 @@ export interface AdminModelDetail {
   artist_account_status: 'active' | 'suspended' | 'banned'
 }
 
+/** "Join the Kickstarter" clicks: this listing, and all listings using the same link. */
+export interface KickstarterClicks { clicks: number; people: number; linkClicks: number; linkPeople: number }
+
 export interface ModelReportRow {
   id: string
   reason: string
@@ -65,7 +68,7 @@ export const adminModelsApi = {
     return res.data
   },
 
-  async getModel(id: string): Promise<{ model: AdminModelDetail; reports: ModelReportRow[] }> {
+  async getModel(id: string): Promise<{ model: AdminModelDetail; reports: ModelReportRow[]; kickstarterClicks?: KickstarterClicks }> {
     const res = await apiClient.get(`${BASE_URL}/${id}`)
     return res.data
   },

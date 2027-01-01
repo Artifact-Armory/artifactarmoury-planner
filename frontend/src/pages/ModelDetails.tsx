@@ -889,7 +889,7 @@ const ModelDetails: React.FC = () => {
 
             {owned ? null : model.previewOnly ? (
               <div className="mt-6">
-                {model.kickstarterUrl && <KickstarterLink url={model.kickstarterUrl} className="py-2.5" />}
+                {model.kickstarterUrl && <KickstarterLink url={model.kickstarterUrl} modelId={model.id} from="product" className="py-2.5" />}
                 <p className={`text-sm text-muted-foreground ${model.kickstarterUrl ? 'mt-3' : ''}`}>
                   This is a preview, so it can’t be bought here.
                   {model.glbUrl && model.showInPlanner !== false && ' You can still try it on a table in the planner.'}

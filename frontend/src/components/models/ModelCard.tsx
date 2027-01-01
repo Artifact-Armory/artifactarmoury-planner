@@ -138,7 +138,7 @@ const ModelCard: React.FC<ModelCardProps> = ({ model, onAddToCart, onToggleFavor
         </div>
 
         {model.previewOnly && model.kickstarterUrl ? (
-          <KickstarterLink url={model.kickstarterUrl} className="mt-4" />
+          <KickstarterLink url={model.kickstarterUrl} modelId={model.id} from="card" className="mt-4" />
         ) : model.salesDisabled ? (
           <p className="mt-4 rounded-md bg-muted px-3 py-2 text-center text-sm font-medium text-muted-foreground">
             {model.previewOnly ? 'Preview only' : 'Display only'}

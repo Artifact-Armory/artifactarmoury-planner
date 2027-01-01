@@ -20,6 +20,16 @@ export const analyticsApi = {
   placement: (modelId: string): void => {
     apiClient.post('/api/analytics/placement', { modelId, sessionId: sessionId() }).catch(() => {})
   },
+  /** Spread onto a "Join the Kickstarter" link: counts the click, middle-click (new tab) included. */
+  kickstarterClick: (modelId: string, from: 'card' | 'product' | 'planner') => {
+    const count = () => {
+      apiClient.post('/api/analytics/kickstarter-click', { modelId, from }).catch(() => {})
+    }
+    return {
+      onClick: count,
+      onAuxClick: (e: { button: number }) => { if (e.button === 1) count() },
+    }
+  },
   /** Fire-and-forget: the planner was opened (admin visit counts, no personal data). */
   plannerOpen: (mode: 'new' | 'saved' | 'shared' | 'view'): void => {
     apiClient.post('/api/analytics/planner-open', { mode, sessionId: sessionId() }).catch(() => {})
